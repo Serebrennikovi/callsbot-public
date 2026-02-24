@@ -1,0 +1,146 @@
+# frozen_string_literal: true
+
+require "test_helper"
+require "minitest/mock"
+require "ostruct"
+
+class RoomsControllerTest < ActionDispatch::IntegrationTest
+  setup do
+    @original_env = {
+      "LIVEKIT_URL" => ENV["LIVEKIT_URL"],
+      "LIVEKIT_API_KEY" => ENV["LIVEKIT_API_KEY"],
+      "LIVEKIT_API_SECRET" => ENV["LIVEKIT_API_SECRET"],
+      "LIVEKIT_WS_URL" => ENV["LIVEKIT_WS_URL"]
+    }
+
+    ENV["LIVEKIT_URL"] = "https://test.livekit.cloud"
+    ENV["LIVEKIT_API_KEY"] = "test_api_key"
+    ENV["LIVEKIT_API_SECRET"] = "test_api_secret_that_is_long_enough_for_jwt"
+    ENV["LIVEKIT_WS_URL"] = "wss://test.livekit.cloud"
+  end
+
+  teardown do
+    @original_env.each do |key, value|
+      if value.nil?
+        ENV.delete(key)
+      else
+        ENV[key] = value
+      end
+    end
+  end
+
+  # GET /rooms/new
+  test "new renders the create room form" do
+    get new_room_path
+
+    assert_response :success
+    assert_select "input[name=topic]"
+    assert_select "button[type=submit]", "Create Room"
+  end
+
+  # POST /rooms
+  test "create creates room and redirects to show" do
+    mock_livekit = Minitest::Mock.new
+    mock_room_data = OpenStruct.new(name: "room_abc123", sid: "RM_123")
+    mock_livekit.expect :create_room, mock_room_data, [ String ], empty_timeout: 300
+
+    LivekitService.stub :new, mock_livekit do
+      assert_difference "Room.count", 1 do
+        post rooms_path, params: { topic: "Test Topic" }
+      end
+    end
+
+    room = Room.last
+    assert_redirected_to room_path(room.room_name)
+    assert_equal "Test Topic", room.topic
+    assert_equal "active", room.status
+    assert room.room_name.start_with?("room_")
+  end
+
+  test "create without topic still works" do
+    mock_livekit = Minitest::Mock.new
+    mock_room_data = OpenStruct.new(name: "room_abc123", sid: "RM_123")
+    mock_livekit.expect :create_room, mock_room_data, [ String ], empty_timeout: 300
+
+    LivekitService.stub :new, mock_livekit do
+      assert_difference "Room.count", 1 do
+        post rooms_path
+      end
+    end
+
+    room = Room.last
+    assert_redirected_to room_path(room.room_name)
+    assert_nil room.topic
+  end
+
+  test "create shows error when LiveKit returns error" do
+    LivekitService.stub :new, -> { raise LivekitService::Error, "API error" } do
+      assert_no_difference "Room.count" do
+        post rooms_path, params: { topic: "Test Topic" }
+      end
+    end
+
+    assert_response :unprocessable_entity
+    assert_select "div", /Could not create room/
+  end
+
+  test "create shows error when LiveKit connection fails" do
+    LivekitService.stub :new, -> { raise ::Faraday::ConnectionFailed, "connection refused" } do
+      assert_no_difference "Room.count" do
+        post rooms_path, params: { topic: "Test Topic" }
+      end
+    end
+
+    assert_response :unprocessable_entity
+    assert_select "div", /Could not create room/
+  end
+
+  test "create performs compensation when DB save fails" do
+    mock_livekit = Minitest::Mock.new
+    mock_room_data = OpenStruct.new(name: "room_abc123", sid: "RM_123")
+    mock_livekit.expect :create_room, mock_room_data, [ String ], empty_timeout: 300
+    mock_livekit.expect :delete_room, OpenStruct.new, [ String ]
+
+    # Force DB save to fail by making room_name not unique
+    existing_room = Room.create!(room_name: "room_fixed_name", status: "active")
+
+    # Override SecureRandom to return a predictable name that will conflict
+    SecureRandom.stub :alphanumeric, "fixed_name" do
+      LivekitService.stub :new, mock_livekit do
+        assert_no_difference "Room.count" do
+          post rooms_path, params: { topic: "Test Topic" }
+        end
+      end
+    end
+
+    assert_response :unprocessable_entity
+    mock_livekit.verify
+  end
+
+  # GET /rooms/:room_name
+  test "show renders join page for active room" do
+    room = Room.create!(room_name: "room_test123", status: "active", topic: "Test")
+
+    get room_path(room.room_name)
+
+    assert_response :success
+    assert_select "div#livekit-root[data-room-name=?]", room.room_name
+    assert_select "div#livekit-root[data-ws-url=?]", "wss://test.livekit.cloud"
+  end
+
+  test "show renders ended message for ended room" do
+    room = Room.create!(room_name: "room_ended123", status: "ended", ended_at: Time.current)
+
+    get room_path(room.room_name)
+
+    assert_response :success
+    assert_select "h2", "This room has ended"
+    assert_select "div#livekit-root", count: 0
+  end
+
+  test "show returns 404 for non-existent room" do
+    get room_path("nonexistent_room")
+
+    assert_response :not_found
+  end
+end

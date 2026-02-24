@@ -1,0 +1,39 @@
+# Ruby / Rails
+/log/*
+/tmp/*
+/storage/*
+!log/.keep
+!tmp/.keep
+!storage/.keep
+/public/assets
+.bundle
+vendor/bundle
+
+# JS
+/node_modules
+/app/assets/builds/*
+!app/assets/builds/.keep
+yarn-error.log
+
+# Python Agent
+agent/venv/
+agent/__pycache__/
+agent/*.pyc
+
+# Environment
+.env
+.env.local
+.env.production
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Claude local settings
+.claude/settings.local.json
