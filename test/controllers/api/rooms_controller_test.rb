@@ -173,4 +173,62 @@ class Api::RoomsControllerTest < ActionDispatch::IntegrationTest
       assert_response :success
     end
   end
+
+  # DELETE /api/rooms/:room_name
+  test "destroy ends room and returns status ended" do
+    mock_livekit = Minitest::Mock.new
+    mock_delete_response = OpenStruct.new
+    mock_livekit.expect :delete_room, mock_delete_response, [ @room.room_name ]
+
+    LivekitService.stub :new, mock_livekit do
+      delete api_room_path(@room.room_name), as: :json
+
+      assert_response :success
+      json = JSON.parse(response.body)
+      assert_equal "ended", json["status"]
+
+      @room.reload
+      assert_equal "ended", @room.status
+      assert_not_nil @room.ended_at
+    end
+  end
+
+  test "destroy returns 404 for non-existent room" do
+    delete api_room_path("nonexistent_room"), as: :json
+
+    assert_response :not_found
+    json = JSON.parse(response.body)
+    assert_equal "Room not found", json["error"]
+  end
+
+  test "destroy still ends room in DB when LiveKit fails" do
+    mock_livekit = Minitest::Mock.new
+    mock_livekit.expect :delete_room, nil do
+      raise LivekitService::Error, "LiveKit unavailable"
+    end
+
+    LivekitService.stub :new, mock_livekit do
+      delete api_room_path(@room.room_name), as: :json
+
+      assert_response :success
+      json = JSON.parse(response.body)
+      assert_equal "ended", json["status"]
+
+      @room.reload
+      assert_equal "ended", @room.status
+    end
+  end
+
+  test "destroy works without CSRF token (null_session)" do
+    mock_livekit = Minitest::Mock.new
+    mock_delete_response = OpenStruct.new
+    mock_livekit.expect :delete_room, mock_delete_response, [ @room.room_name ]
+
+    LivekitService.stub :new, mock_livekit do
+      delete api_room_path(@room.room_name),
+             headers: { "Content-Type" => "application/json" }
+
+      assert_response :success
+    end
+  end
 end

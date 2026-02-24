@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "faraday"
+
 class RoomsController < ApplicationController
   def new
     @room = Room.new
@@ -15,11 +17,11 @@ class RoomsController < ApplicationController
     rescue LivekitService::Error, ::Faraday::Error => e
       Rails.logger.error "LiveKit error: #{e.message}"
       flash.now[:alert] = "Could not create room. Please try again."
-      @room = Room.new(topic: params[:topic])
+      @room = Room.new(topic: room_params[:topic])
       return render :new, status: :unprocessable_entity
     end
 
-    @room = Room.new(room_name: room_name, topic: params[:topic], status: "active")
+    @room = Room.new(room_name: room_name, topic: room_params[:topic], status: "active")
 
     if @room.save
       redirect_to room_path(@room.room_name)
@@ -39,7 +41,18 @@ class RoomsController < ApplicationController
 
   def show
     @room = Room.find_by!(room_name: params[:room_name])
+    @ws_url = ENV.fetch("LIVEKIT_WS_URL")
   rescue ActiveRecord::RecordNotFound
-    render plain: "Room not found", status: :not_found
+    render html: helpers.content_tag(:div,
+      helpers.content_tag(:h2, "Room not found", class: "text-2xl font-bold text-gray-800 mb-2") +
+      helpers.link_to("Create a new room", new_room_path, class: "mt-4 inline-block text-blue-600 hover:text-blue-800"),
+      class: "min-h-screen flex items-center justify-center bg-gray-100"
+    ), status: :not_found, layout: true
+  end
+
+  private
+
+  def room_params
+    params.fetch(:room, {}).permit(:topic)
   end
 end

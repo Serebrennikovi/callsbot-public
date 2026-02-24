@@ -5,6 +5,7 @@ class Room < ApplicationRecord
 
   validates :room_name, presence: true, uniqueness: true
   validates :status, inclusion: { in: STATUSES }
+  validates :topic, length: { maximum: 200 }, allow_nil: true
 
   scope :active, -> { where(status: "active") }
   scope :ended, -> { where(status: "ended") }

@@ -13,7 +13,7 @@
 <% else %>
   <div id="livekit-root"
        data-room-name="<%= @room.room_name %>"
-       data-ws-url="<%= ENV['LIVEKIT_WS_URL'] %>"
+       data-ws-url="<%= @ws_url %>"
        data-token-url="<%= token_api_room_path(@room.room_name) %>">
   </div>
   <%= javascript_include_tag "room", defer: true if Rails.application.assets&.find_asset("room") || File.exist?(Rails.root.join("app/assets/builds/room.js")) %>

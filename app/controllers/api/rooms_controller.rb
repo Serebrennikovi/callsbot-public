@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "faraday"
+
 module Api
   class RoomsController < ApplicationController
     # Skip CSRF verification for JSON API endpoints
@@ -36,10 +38,32 @@ module Api
           server_url: ENV["LIVEKIT_WS_URL"],
           identity: identity
         }
-      rescue LivekitService::Error, StandardError => e
+      rescue LivekitService::Error, ::Faraday::Error => e
         Rails.logger.error "LiveKit token generation error: #{e.message}"
         render json: { error: "Failed to generate token" }, status: :service_unavailable
       end
+    end
+
+    # DELETE /api/rooms/:room_name
+    def destroy
+      room = Room.find_by(room_name: params[:room_name])
+
+      unless room
+        return render json: { error: "Room not found" }, status: :not_found
+      end
+
+      begin
+        # Delete room on LiveKit (disconnects all participants)
+        LivekitService.new.delete_room(room.room_name)
+      rescue LivekitService::Error, ::Faraday::Error => e
+        Rails.logger.error "LiveKit delete room error: #{e.message}"
+        # Continue with DB update even if LiveKit fails (room might already be deleted)
+      end
+
+      # Update room status in DB
+      room.end!
+
+      render json: { status: "ended" }
     end
 
     private

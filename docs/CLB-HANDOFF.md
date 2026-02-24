@@ -4,7 +4,7 @@
 **Статус:** Setup
 **Архитектура:** см. [CLB-architecture.md](CLB-architecture.md)
 **История:** см. [CLB-CHANGELOG.md](CLB-CHANGELOG.md)
-**Последнее обновление:** 2026-02-24 — CLB-T003 done (RoomsController + Api::RoomsController#token)
+**Последнее обновление:** 2026-02-24 — CLB-T004 done (Api::RoomsController#destroy)
 
 ---
 
@@ -67,6 +67,7 @@
 
 | Задача | Описание | Дата |
 |--------|----------|------|
+| CLB-T004 | Api::RoomsController#destroy — завершение комнаты (JSON API) | 2026-02-24 |
 | CLB-T003 | RoomsController — new, create, show (HTML) + Api::RoomsController#token | 2026-02-24 |
 | CLB-T002 | LivekitService — обёртка над LiveKit SDK | 2026-02-24 |
 | CLB-T001 | Rails-проект, БД, миграция rooms, зависимости | 2026-02-24 |
@@ -83,8 +84,8 @@
 |--------|----------|--------|------------|--------|
 | [CLB-T001](3.%20tasks/CLB-T001_rails_project_setup.md) | Rails-проект, БД, миграция rooms, зависимости | L | — | `done` |
 | [CLB-T002](3.%20tasks/CLB-T002_livekit_service.md) | LivekitService — обёртка над LiveKit SDK | S | T001 | `done` |
-| [CLB-T003](3.%20tasks/CLB-T003_rooms_controller_html.md) | RoomsController — new, create, show (HTML) | M | T001, T002 | `done` |
-| [CLB-T004](3.%20tasks/CLB-T004_api_rooms_controller.md) | Api::RoomsController — token, destroy (JSON) | M | T001, T002 | `draft` |
+| ~~[CLB-T003](3.%20tasks/Done/CLB-T003_rooms_controller_html_done.md)~~ | ~~RoomsController — new, create, show (HTML)~~ | M | T001, T002 | ✅ 2026-02-24 |
+| [CLB-T004](3.%20tasks/CLB-T004_api_rooms_controller.md) | Api::RoomsController — token, destroy (JSON) | M | T001, T002 | `done` |
 | [CLB-T005](3.%20tasks/CLB-T005_health_endpoint.md) | Health check endpoint (GET /health) | S | T001, T002 | `draft` |
 | [CLB-T006](3.%20tasks/CLB-T006_frontend_infrastructure.md) | Frontend-инфраструктура (npm, esbuild, entrypoint) | S | T003 | `draft` |
 | [CLB-T007](3.%20tasks/CLB-T007_react_island_video_room.md) | React-компоненты видеокомнаты (RoomApp, VideoRoom, Controls) | M | T006, T004 | `draft` |
@@ -221,4 +222,4 @@ docker compose run --rm -e RAILS_ENV=test app bin/rails test
 
 ---
 
-_Последнее обновление: 2026-02-24 (CLB-T001 done — Rails-проект, миграция rooms, модель Room, Docker setup, Sidekiq+Redis)_
+_Последнее обновление: 2026-02-24 (CLB-T004 done — Api::RoomsController#destroy)_

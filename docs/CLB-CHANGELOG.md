@@ -10,6 +10,7 @@
 
 ### Добавлено
 
+- 2026-02-24 — **CLB-T004 done**: Api::RoomsController#destroy — завершение комнаты через JSON API. DELETE /api/rooms/:room_name: вызывает LivekitService.delete_room (отключает всех участников), обновляет room.status="ended" + ended_at. Graceful handling при недоступности LiveKit (логирует ошибку, продолжает DB update). Тесты destroy action (4 tests). Routes: добавлен destroy в api namespace
 - 2026-02-24 — **CLB-T003 done**: RoomsController — создание и join page (HTML). RoomsController с действиями new, create, show. Форма создания комнаты (new.html.erb), join page с React mount point (show.html.erb). Compensation при DB failure после LiveKit create. Api::RoomsController#token для генерации JWT (null_session, валидация имени). Routes: `/rooms` (new, create, show), `/api/rooms/:room_name/token`. Тесты контроллеров (24 tests)
 - 2026-02-24 — **CLB-T002 done**: LivekitService — обёртка над livekit-server-sdk-ruby. Методы: create_room (idempotent, empty_timeout: 300), generate_token (roomJoin, canPublish, canSubscribe, canPublishData, roomAdmin), delete_room, list_rooms. Unit-тесты с mock (9 tests, 18 assertions)
 - 2026-02-24 — **CLB-T001 done**: Rails-проект и инфраструктура. Gemfile (livekit-server-sdk, dotenv-rails, rack-attack, sidekiq, sidekiq-cron, connection_pool), esbuild config, .env.example, Redis initializer с ConnectionPool, миграция rooms (room_name unique index, status, topic, ended_at), модель Room с валидациями и scopes, unit-тесты (15 tests, 28 assertions), Docker setup (app + postgres + redis + sidekiq)

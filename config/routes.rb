@@ -6,7 +6,7 @@ Rails.application.routes.draw do
 
   # API endpoints (JSON)
   namespace :api do
-    resources :rooms, only: [], param: :room_name do
+    resources :rooms, only: [:destroy], param: :room_name do
       member do
         post :token
       end

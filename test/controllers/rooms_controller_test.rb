@@ -34,8 +34,8 @@ class RoomsControllerTest < ActionDispatch::IntegrationTest
     get new_room_path
 
     assert_response :success
-    assert_select "input[name=topic]"
-    assert_select "button[type=submit]", "Create Room"
+    assert_select "input[name='room[topic]']"
+    assert_select "input[type=submit][value='Create Room']"
   end
 
   # POST /rooms
@@ -46,7 +46,7 @@ class RoomsControllerTest < ActionDispatch::IntegrationTest
 
     LivekitService.stub :new, mock_livekit do
       assert_difference "Room.count", 1 do
-        post rooms_path, params: { topic: "Test Topic" }
+        post rooms_path, params: { room: { topic: "Test Topic" } }
       end
     end
 
@@ -74,9 +74,12 @@ class RoomsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "create shows error when LiveKit returns error" do
-    LivekitService.stub :new, -> { raise LivekitService::Error, "API error" } do
+    mock_livekit = Minitest::Mock.new
+    mock_livekit.expect :create_room, nil do raise LivekitService::Error, "API error" end
+
+    LivekitService.stub :new, mock_livekit do
       assert_no_difference "Room.count" do
-        post rooms_path, params: { topic: "Test Topic" }
+        post rooms_path, params: { room: { topic: "Test Topic" } }
       end
     end
 
@@ -85,9 +88,12 @@ class RoomsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "create shows error when LiveKit connection fails" do
-    LivekitService.stub :new, -> { raise ::Faraday::ConnectionFailed, "connection refused" } do
+    mock_livekit = Minitest::Mock.new
+    mock_livekit.expect :create_room, nil do raise ::Faraday::ConnectionFailed, "connection refused" end
+
+    LivekitService.stub :new, mock_livekit do
       assert_no_difference "Room.count" do
-        post rooms_path, params: { topic: "Test Topic" }
+        post rooms_path, params: { room: { topic: "Test Topic" } }
       end
     end
 
@@ -108,7 +114,7 @@ class RoomsControllerTest < ActionDispatch::IntegrationTest
     SecureRandom.stub :alphanumeric, "fixed_name" do
       LivekitService.stub :new, mock_livekit do
         assert_no_difference "Room.count" do
-          post rooms_path, params: { topic: "Test Topic" }
+          post rooms_path, params: { room: { topic: "Test Topic" } }
         end
       end
     end
