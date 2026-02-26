@@ -1,0 +1,70 @@
+# Changelog
+
+Все заметные изменения в проекте CallsBot документируются здесь.
+
+Формат основан на [Keep a Changelog](https://keepachangelog.com/ru/1.0.0/),
+и этот проект придерживается [Semantic Versioning](https://semver.org/lang/ru/).
+
+## [Не выпущено]
+
+### Добавлено
+
+- **CLB-T010: E2E и интеграционные тесты** (2026-02-26)
+  - Полное покрытие интеграционными тестами для S01 (test/integration/full_flow_test.rb)
+  - 98 тестов, 327 assertions, 0 failures, 0 errors
+  - Тесты покрывают:
+    - Happy path: создание комнаты → join page → получение токена
+    - Room ended: попытка join завершённой комнаты → 404
+    - Invalid name: валидация имени (пустое, спецсимволы, Unicode, max length)
+    - Rate limiting: 6-й POST /rooms → 429
+    - Room cleanup: синхронизация LiveKit ↔ DB через RoomCleanupJob
+    - DELETE idempotency: повторное удаление → 200
+    - DB save failure compensation: откат LiveKit room при ошибке сохранения
+  - AutoDev multi-pass review: 36 багов найдено и исправлено (2 CRITICAL, 3 HIGH, 20 MEDIUM, 11 LOW)
+  - Manual code review: архитектурный анализ, риск-оценка фиксов
+  - Production readiness: 9/10 (ready for S01 launch)
+
+### Исправлено
+
+- **CLB-T010 review fixes (AutoDev pass 2):**
+  - CRITICAL: Mock `list_rooms` теперь возвращает SDK-compatible структуру `OpenStruct.new(rooms: [])` вместо plain Array
+  - CRITICAL: Предотвращена data loss в RoomCleanupJob (корректная mock структура)
+  - HIGH: `Room.create!(created_at: ...)` теперь использует `update_column` вместо игнорирования параметра
+  - HIGH: Удалены dead code Turbo event listeners из room.js (memory leak fix)
+  - HIGH: Mock `generate_token` заменён на реальный для верификации keyword arguments
+  - MEDIUM: ENV["LIVEKIT_WS_URL"] теперь trim whitespace перед использованием
+  - MEDIUM: JSON.parse защищён проверкой response.media_type
+  - MEDIUM: NAME_REGEX edge cases (special chars, max length, Unicode)
+  - MEDIUM: Добавлены тесты DELETE idempotency и DB save compensation
+  - MEDIUM: Test isolation улучшен (Rack::Attack cache clear в teardown ensure)
+  - И 11 MEDIUM + 11 LOW багов
+
+## [0.1.0] - 2026-02-24
+
+### Добавлено
+
+- **CLB-T001: Room model** - Модель комнаты с валидацией и состояниями
+- **CLB-T002: LivekitService** - Сервис для работы с LiveKit SDK (thread-safe singleton)
+- **CLB-T003: RoomsController** - Контроллер создания и отображения комнат
+- **CLB-T004: Api::RoomsController** - API для получения токенов и удаления комнат
+- **CLB-T005: HealthController** - Health check endpoint
+- **CLB-T006: Rails views** - Базовые view для создания и join комнат
+- **CLB-T007: React компоненты** - React-остров для видеокомнаты (LiveKit Components)
+- **CLB-T008: RoomCleanupJob** - Job для синхронизации LiveKit ↔ DB
+- **CLB-T009: Rate limiting** - Rack::Attack для защиты от abuse
+
+### Технические детали
+
+- Rails 7.2 + PostgreSQL + Redis
+- LiveKit Server SDK v0.9 (Twirp-based)
+- React 18 + LiveKit Components (React-остров на esbuild)
+- Sidekiq для фоновых задач
+- Rack::Attack для rate limiting
+- Docker development environment
+
+### Документация
+
+- CLB-S01: Спецификация "Видеокомната по ссылке" v3.0
+- CLB-architecture.md: Техническая архитектура
+- sdk_reference.md: LiveKit Ruby SDK справочник
+- Deployment guide для Makov server (Hetzner)

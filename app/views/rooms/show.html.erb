@@ -1,5 +1,9 @@
 <% content_for :head do %>
-  <%= stylesheet_link_tag "room", "data-turbo-track": "reload" if Rails.application.assets&.find_asset("room") || File.exist?(Rails.root.join("app/assets/builds/room.css")) %>
+  <%= stylesheet_link_tag "room", "data-turbo-track": "reload" %>
+  <%# HIGH FIX: Disable Turbo for entire room page to prevent navigation conflicts %>
+  <%# React components render links (e.g., "Back to Home") that would otherwise be intercepted by Turbo %>
+  <%# Turbo navigation replaces body → React root orphaned → blank screen on back button %>
+  <meta name="turbo-visit-control" content="reload">
 <% end %>
 
 <% if @room.ended? %>
@@ -14,7 +18,8 @@
   <div id="livekit-root"
        data-room-name="<%= @room.room_name %>"
        data-ws-url="<%= @ws_url %>"
-       data-token-url="<%= token_api_room_path(@room.room_name) %>">
+       data-token-url="<%= token_api_room_path(@room.room_name) %>"
+       data-turbo="false">
   </div>
-  <%= javascript_include_tag "room", defer: true if Rails.application.assets&.find_asset("room") || File.exist?(Rails.root.join("app/assets/builds/room.js")) %>
+  <%= javascript_include_tag "room", defer: true %>
 <% end %>

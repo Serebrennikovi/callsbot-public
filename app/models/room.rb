@@ -18,7 +18,24 @@ class Room < ApplicationRecord
     status == "ended"
   end
 
+  # Atomically end the room if it's currently active.
+  # Returns true if this call transitioned the room to ended state,
+  # false if it was already ended (race condition protection).
   def end!
-    update!(status: "ended", ended_at: Time.current)
+    # Use update_all with WHERE condition for atomic check-and-update
+    # This prevents race conditions where two concurrent requests
+    # both check ended? → false and then both update
+    updated_count = Room.where(id: id, status: "active")
+                        .update_all(status: "ended", ended_at: Time.current)
+
+    if updated_count > 0
+      # Reload to reflect changes in this instance
+      reload
+      true
+    else
+      # Already ended by another request
+      reload
+      false
+    end
   end
 end

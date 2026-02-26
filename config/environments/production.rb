@@ -51,8 +51,28 @@ Rails.application.configure do
   # Force all access to the app over SSL, use Strict-Transport-Security, and use secure cookies.
   config.force_ssl = true
 
-  # Skip http-to-https redirect for the default health check endpoint.
-  # config.ssl_options = { redirect: { exclude: ->(request) { request.path == "/up" } } }
+  # Trust reverse proxy headers (X-Forwarded-For, X-Forwarded-Proto) from Caddy
+  # Required for correct client IP detection in Rack::Attack throttling
+  # Trust private network ranges (Docker networks, internal IPs)
+  #
+  # SECURITY WARNING: If Rails app is exposed directly to the internet (misconfigured proxy,
+  # accidental port forwarding), attackers can spoof X-Forwarded-For header with IPs from
+  # these ranges (e.g., "10.0.0.1") to bypass rate limiting by rotating fake IPs.
+  # ENSURE that Rails is ONLY accessible via Caddy reverse proxy, not directly from internet.
+  # Verify firewall rules and docker-compose port mappings.
+  config.action_dispatch.trusted_proxies = [
+    "10.0.0.0/8",      # Docker default network
+    "172.16.0.0/12",   # Docker bridge networks
+    "192.168.0.0/16"   # Private networks
+  ]
+
+  # Skip http-to-https redirect for health check endpoints.
+  # Kubernetes/Docker health probes often use HTTP, so we need to exclude these paths.
+  config.ssl_options = {
+    redirect: {
+      exclude: ->(request) { request.path.in?(["/up", "/health"]) }
+    }
+  }
 
   # Log to STDOUT by default
   config.logger = ActiveSupport::Logger.new(STDOUT)
@@ -68,10 +88,19 @@ Rails.application.configure do
   config.log_level = ENV.fetch("RAILS_LOG_LEVEL", "info")
 
   # Use a different cache store in production.
-  # config.cache_store = :mem_cache_store
+  # Use Redis database 2 for Rails.cache (separate from Sidekiq DB 0 and Rack::Attack DB 1)
+  # This separation prevents cache operations from interfering with job queues or throttle counters
+  redis_cache_url = ENV.fetch("REDIS_URL", "redis://127.0.0.1:6379/0").sub(%r{/\d+$}, "/2")
+  config.cache_store = :redis_cache_store, {
+    url: redis_cache_url,
+    connect_timeout: 3,    # seconds
+    read_timeout: 0.5,     # Fail fast if Redis slow
+    write_timeout: 0.5,    # seconds
+    reconnect_attempts: 1  # Don't retry on failure - fail fast
+  }
 
-  # Use a real queuing backend for Active Job (and separate queues per environment).
-  # config.active_job.queue_adapter = :resque
+  # Use Sidekiq for Active Job (config.active_job.queue_adapter set in application.rb).
+  # Queue name prefix for production environment (optional, currently not used).
   # config.active_job.queue_name_prefix = "callsbot_production"
 
   # Disable caching for Action Mailer templates even if Action Controller
@@ -100,6 +129,8 @@ Rails.application.configure do
   #   "example.com",     # Allow requests from example.com
   #   /.*\.example\.com/ # Allow requests from subdomains like `www.example.com`
   # ]
-  # Skip DNS rebinding protection for the default health check endpoint.
-  # config.host_authorization = { exclude: ->(request) { request.path == "/up" } }
+  # Skip DNS rebinding protection for health check endpoints.
+  # Both /up (Rails default) and /health (custom) need to be accessible
+  # by Kubernetes probes, load balancers, and monitoring systems.
+  config.host_authorization = { exclude: ->(request) { request.path.in?(["/up", "/health"]) } }
 end

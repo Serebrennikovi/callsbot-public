@@ -10,4 +10,10 @@ if [ "${1}" == "./bin/rails" ] && [ "${2}" == "server" ]; then
   ./bin/rails db:prepare
 fi
 
+# If running sidekiq then ensure database migrations are current
+# Uses db:abort_if_pending_migrations to fail fast on schema mismatch
+if [ "${1}" == "bundle" ] && [ "${2}" == "exec" ] && [ "${3}" == "sidekiq" ]; then
+  ./bin/rails db:abort_if_pending_migrations
+fi
+
 exec "${@}"

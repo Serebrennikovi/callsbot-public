@@ -15,6 +15,11 @@ vendor/bundle
 !app/assets/builds/.keep
 yarn-error.log
 
+# Sourcemaps - prevent accidental exposure in production
+# Development builds (npm run build) create .map files
+# Production builds (npm run build:prod) do not
+*.map
+
 # Python Agent
 agent/venv/
 agent/__pycache__/

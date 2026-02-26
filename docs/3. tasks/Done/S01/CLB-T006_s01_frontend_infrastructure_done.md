@@ -2,7 +2,7 @@
 
 **ID:** CLB-T006
 **Спецификация:** docs/2. specifications/CLB-S01_video_room_by_link.md
-**Статус:** draft
+**Статус:** done
 **Приоритет:** P0
 **Размер:** S
 **Зависит от:** CLB-T003
@@ -26,12 +26,12 @@
 
 ## Acceptance Criteria
 
-- [ ] package.json: `react ^18`, `react-dom ^18`, `livekit-client ^2`, `@livekit/components-react ^2`, `@livekit/components-styles ^1`
-- [ ] esbuild build script: добавить entrypoint room.js, `--loader:.js=jsx --loader:.jsx=jsx`
-- [ ] `--format=iife` сохранён (без `type="module"`)
-- [ ] `room.js` — entrypoint, монтирует React в `#livekit-root`, читает data-атрибуты (roomName, wsUrl, tokenUrl)
-- [ ] `yarn build` / `npm run build` проходит без ошибок
-- [ ] Smoke test: при открытии `GET /rooms/:room_name` React монтируется в `#livekit-root` (placeholder-компонент виден)
+- [x] package.json: `react ^18`, `react-dom ^18`, `livekit-client ^2`, `@livekit/components-react ^2`, `@livekit/components-styles ^1`
+- [x] esbuild build script: добавить entrypoint room.js, `--loader:.js=jsx --loader:.jsx=jsx`
+- [x] `--format=iife` сохранён (без `type="module"`)
+- [x] `room.js` — entrypoint, монтирует React в `#livekit-root`, читает data-атрибуты (roomName, wsUrl, tokenUrl)
+- [x] `yarn build` / `npm run build` проходит без ошибок
+- [x] Smoke test: при открытии `GET /rooms/:room_name` React монтируется в `#livekit-root` (placeholder-компонент виден)
 
 ---
 

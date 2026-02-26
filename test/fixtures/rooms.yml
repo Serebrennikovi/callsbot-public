@@ -1,0 +1,19 @@
+# Read about fixtures at https://api.rubyonrails.org/classes/ActiveRecord/FixtureSet.html
+
+one:
+  room_name: room_test_one
+  status: active
+  topic: Test Room One
+  ended_at: null
+
+two:
+  room_name: room_test_two
+  status: active
+  topic: Test Room Two
+  ended_at: null
+
+ended:
+  room_name: room_test_ended
+  status: ended
+  topic: Ended Room
+  ended_at: <%= 1.hour.ago %>

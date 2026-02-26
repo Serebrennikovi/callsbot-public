@@ -12,7 +12,7 @@ class RoomsController < ApplicationController
     livekit_room_created = false
 
     begin
-      LivekitService.new.create_room(room_name, empty_timeout: 300)
+      LivekitService.instance.create_room(room_name, empty_timeout: 300)
       livekit_room_created = true
     rescue LivekitService::Error, ::Faraday::Error => e
       Rails.logger.error "LiveKit error: #{e.message}"
@@ -29,8 +29,8 @@ class RoomsController < ApplicationController
       # Compensation: delete LiveKit room if DB save fails
       if livekit_room_created
         begin
-          LivekitService.new.delete_room(room_name)
-        rescue StandardError => e
+          LivekitService.instance.delete_room(room_name)
+        rescue LivekitService::Error, ::Faraday::Error => e
           Rails.logger.error "Failed to delete LiveKit room during compensation: #{e.message}"
         end
       end
@@ -41,7 +41,44 @@ class RoomsController < ApplicationController
 
   def show
     @room = Room.find_by!(room_name: params[:room_name])
-    @ws_url = ENV.fetch("LIVEKIT_WS_URL")
+
+    # CRITICAL FIX: Verify room.js asset was precompiled before rendering
+    # In production with config.assets.compile=false, missing asset → silent 404 → blank screen
+    # Dockerfile:61 should always precompile, but this catches CI/CD failures
+    unless Rails.application.assets&.find_asset("room") ||
+           File.exist?(Rails.root.join("public", "assets", "room-*.js").to_s.split("*").first + ".js") ||
+           Dir.glob(Rails.root.join("public", "assets", "room-*.js")).any?
+      Rails.logger.error "CRITICAL: room.js asset not precompiled, cannot render video room"
+      raise LivekitService::Error, "Video room assets not available"
+    end
+
+    # HIGH FIX: Validate LIVEKIT_WS_URL is configured, trim whitespace, and validate format
+    # Without trim: trailing space causes WebSocket connection failure → generic error
+    # Without format validation: malformed URL causes connection failure → misleading error
+    @ws_url = ENV["LIVEKIT_WS_URL"]&.strip
+    unless @ws_url.present?
+      Rails.logger.error "LIVEKIT_WS_URL not configured or empty"
+      raise LivekitService::Error, "LiveKit WebSocket URL not configured"
+    end
+
+    # Validate URL format to catch malformed URLs early (before client tries to connect)
+    begin
+      uri = URI.parse(@ws_url)
+      unless uri.is_a?(URI::WS) || uri.is_a?(URI::WSS) || @ws_url.start_with?("ws://", "wss://")
+        raise URI::InvalidURIError, "URL must use ws:// or wss:// scheme"
+      end
+    rescue URI::InvalidURIError => e
+      Rails.logger.error "LIVEKIT_WS_URL has invalid format: #{e.message}"
+      raise LivekitService::Error, "LiveKit WebSocket URL is malformed"
+    end
+  rescue LivekitService::Error => e
+    flash.now[:alert] = "Video service temporarily unavailable. Please try again later."
+    render html: helpers.content_tag(:div,
+      helpers.content_tag(:h2, "Service unavailable", class: "text-2xl font-bold text-gray-800 mb-2") +
+      helpers.content_tag(:p, "Video service is temporarily unavailable. Please try again later.", class: "text-gray-600") +
+      helpers.link_to("Create a new room", new_room_path, class: "mt-4 inline-block text-blue-600 hover:text-blue-800"),
+      class: "min-h-screen flex items-center justify-center bg-gray-100"
+    ), status: :service_unavailable, layout: true
   rescue ActiveRecord::RecordNotFound
     render html: helpers.content_tag(:div,
       helpers.content_tag(:h2, "Room not found", class: "text-2xl font-bold text-gray-800 mb-2") +

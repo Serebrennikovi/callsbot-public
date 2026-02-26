@@ -23,5 +23,14 @@ module Callsbot
     #
     # config.time_zone = "Central Time (US & Canada)"
     # config.eager_load_paths << Rails.root.join("extras")
+
+    # Use Sidekiq for background jobs
+    # This ensures jobs enqueued via perform_later are sent to Sidekiq,
+    # not executed in-process (Rails 7.2 defaults to :async)
+    config.active_job.queue_adapter = :sidekiq
+
+    # Rack::Attack middleware is auto-loaded by rack-attack gem's Railtie
+    # (see lib/rack/attack/railtie.rb in rack-attack gem)
+    # No need to manually add it here - doing so would add it twice
   end
 end

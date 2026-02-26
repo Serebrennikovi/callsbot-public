@@ -18,6 +18,17 @@ default: &default
   # For details on connection pooling, see Rails configuration guide
   # https://guides.rubyonrails.org/configuring.html#database-pooling
   pool: <%= ENV.fetch("RAILS_MAX_THREADS") { 5 } %>
+  # Timeout (seconds) to wait for a connection from the pool
+  checkout_timeout: 5
+  # PostgreSQL connection timeout (seconds) - prevents hanging on network issues
+  connect_timeout: 5
+  # PostgreSQL statement timeout (milliseconds) - prevents queries from hanging
+  # indefinitely due to lost TCP ACK packets or other network issues.
+  # Health checks use SELECT 1 which should complete in < 1ms normally.
+  # 5000ms (5s) allows for network latency while keeping total health check
+  # time within load balancer timeout (30s).
+  variables:
+    statement_timeout: 5000
 
 
 development:

@@ -92,6 +92,29 @@ class RoomTest < ActiveSupport::TestCase
     end
   end
 
+  test "end! returns true when transitioning from active to ended" do
+    @room.save!
+    assert @room.end!, "end! should return true for active room"
+  end
+
+  test "end! returns false when room is already ended" do
+    @room.save!
+    @room.end!
+    assert_not @room.end!, "end! should return false for already ended room"
+  end
+
+  test "end! is idempotent - does not change ended_at on second call" do
+    @room.save!
+    @room.end!
+    first_ended_at = @room.ended_at
+
+    travel 1.minute do
+      @room.end!
+      @room.reload
+      assert_equal first_ended_at, @room.ended_at, "ended_at should not change on subsequent calls"
+    end
+  end
+
   # Scope tests
   test "active scope returns only active rooms" do
     @room.save!

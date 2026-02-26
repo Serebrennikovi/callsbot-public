@@ -64,4 +64,9 @@ Rails.application.configure do
 
   # Raise error when a before_action's only/except options reference missing actions.
   config.action_controller.raise_on_missing_callback_actions = true
+
+  # Use :test adapter for ActiveJob in tests
+  # This prevents perform_later from attempting to connect to real Redis
+  # and allows testing jobs with performed_enqueued_jobs helpers
+  config.active_job.queue_adapter = :test
 end

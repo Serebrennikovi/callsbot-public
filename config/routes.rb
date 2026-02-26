@@ -1,6 +1,9 @@
 Rails.application.routes.draw do
   # Define your application routes per the DSL in https://guides.rubyonrails.org/routing.html
 
+  # Health check - PostgreSQL + Redis + LiveKit connectivity
+  get "/health", to: "health#show"
+
   # Rooms - video call rooms (HTML)
   resources :rooms, only: %i[new create show], param: :room_name
 

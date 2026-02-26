@@ -6,6 +6,9 @@ require "ostruct"
 
 class RoomsControllerTest < ActionDispatch::IntegrationTest
   setup do
+    # Clear rack-attack cache to prevent throttling in tests
+    Rack::Attack.cache.store.clear if Rack::Attack.cache.store.respond_to?(:clear)
+
     @original_env = {
       "LIVEKIT_URL" => ENV["LIVEKIT_URL"],
       "LIVEKIT_API_KEY" => ENV["LIVEKIT_API_KEY"],
@@ -44,7 +47,7 @@ class RoomsControllerTest < ActionDispatch::IntegrationTest
     mock_room_data = OpenStruct.new(name: "room_abc123", sid: "RM_123")
     mock_livekit.expect :create_room, mock_room_data, [ String ], empty_timeout: 300
 
-    LivekitService.stub :new, mock_livekit do
+    LivekitService.stub :instance, mock_livekit do
       assert_difference "Room.count", 1 do
         post rooms_path, params: { room: { topic: "Test Topic" } }
       end
@@ -62,7 +65,7 @@ class RoomsControllerTest < ActionDispatch::IntegrationTest
     mock_room_data = OpenStruct.new(name: "room_abc123", sid: "RM_123")
     mock_livekit.expect :create_room, mock_room_data, [ String ], empty_timeout: 300
 
-    LivekitService.stub :new, mock_livekit do
+    LivekitService.stub :instance, mock_livekit do
       assert_difference "Room.count", 1 do
         post rooms_path
       end
@@ -77,7 +80,7 @@ class RoomsControllerTest < ActionDispatch::IntegrationTest
     mock_livekit = Minitest::Mock.new
     mock_livekit.expect :create_room, nil do raise LivekitService::Error, "API error" end
 
-    LivekitService.stub :new, mock_livekit do
+    LivekitService.stub :instance, mock_livekit do
       assert_no_difference "Room.count" do
         post rooms_path, params: { room: { topic: "Test Topic" } }
       end
@@ -91,7 +94,7 @@ class RoomsControllerTest < ActionDispatch::IntegrationTest
     mock_livekit = Minitest::Mock.new
     mock_livekit.expect :create_room, nil do raise ::Faraday::ConnectionFailed, "connection refused" end
 
-    LivekitService.stub :new, mock_livekit do
+    LivekitService.stub :instance, mock_livekit do
       assert_no_difference "Room.count" do
         post rooms_path, params: { room: { topic: "Test Topic" } }
       end
@@ -112,7 +115,7 @@ class RoomsControllerTest < ActionDispatch::IntegrationTest
 
     # Override SecureRandom to return a predictable name that will conflict
     SecureRandom.stub :alphanumeric, "fixed_name" do
-      LivekitService.stub :new, mock_livekit do
+      LivekitService.stub :instance, mock_livekit do
         assert_no_difference "Room.count" do
           post rooms_path, params: { room: { topic: "Test Topic" } }
         end

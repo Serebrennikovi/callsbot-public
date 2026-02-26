@@ -2,7 +2,7 @@
 
 **ID:** CLB-T005
 **Спецификация:** docs/2. specifications/CLB-S01_video_room_by_link.md
-**Статус:** draft
+**Статус:** done
 **Приоритет:** P1
 **Размер:** S
 **Зависит от:** CLB-T001, CLB-T002

@@ -675,7 +675,7 @@ end
 - [ ] `rails new` с PostgreSQL, esbuild, Tailwind
 - [ ] Миграция rooms, модель с валидациями
 - [ ] LivekitService: create_room, generate_token, delete_room
-- [ ] `GET /health` — проверка PostgreSQL + Redis + LiveKit connectivity (200/503)
+- [x] `GET /health` — проверка PostgreSQL + Redis + LiveKit connectivity (200/503) ✅ CLB-T005
 - [ ] `GET /rooms/new` — форма создания комнаты
 - [ ] `POST /rooms` создаёт комнату на LiveKit + в БД, redirect на join page
 - [ ] `GET /rooms/:room_name` — join page с React mount point
@@ -703,6 +703,23 @@ end
 
 - **Зависит от:** ничего (первый инкремент)
 - **Блокирует:** CLB-S02 (Telegram-бот добавляет users, host_id), CLB-S03 (AI-агент добавляет кнопку AI в UI)
+
+---
+
+## Задачи
+
+| ID | Задача | Статус |
+|----|--------|--------|
+| [CLB-T001](../3.%20tasks/Done/S01/CLB-T001_s01_rails_project_setup_done.md) | Rails-проект, БД, миграция rooms, зависимости | ✅ done |
+| [CLB-T002](../3.%20tasks/Done/S01/CLB-T002_s01_livekit_service_done.md) | LivekitService — обёртка над LiveKit SDK | ✅ done |
+| [CLB-T003](../3.%20tasks/Done/S01/CLB-T003_s01_rooms_controller_html_done.md) | RoomsController — new, create, show (HTML) | ✅ done |
+| [CLB-T004](../3.%20tasks/Done/S01/CLB-T004_s01_api_rooms_controller_done.md) | Api::RoomsController — token, destroy (JSON) | ✅ done |
+| [CLB-T005](../3.%20tasks/Done/S01/CLB-T005_s01_health_endpoint_done.md) | Health check endpoint (GET /health) | ✅ done |
+| [CLB-T006](../3.%20tasks/Done/S01/CLB-T006_s01_frontend_infrastructure_done.md) | Frontend-инфраструктура (npm, esbuild, entrypoint) | ✅ done |
+| [CLB-T007](../3.%20tasks/S01/CLB-T007_s01_react_island_video_room.md) | React-компоненты видеокомнаты (RoomApp, VideoRoom, Controls) | draft |
+| [CLB-T008](../3.%20tasks/Done/S01/CLB-T008_s01_room_cleanup_job_done.md) | RoomCleanupJob — синхронизация LiveKit ↔ DB | ✅ done |
+| [CLB-T009](../3.%20tasks/S01/CLB-T009_s01_rate_limiting.md) | Rate limiting (rack-attack) | draft |
+| [CLB-T010](../3.%20tasks/S01/CLB-T010_s01_unit_integration_tests.md) | E2E и интеграционные тесты | draft |
 
 ---
 

@@ -973,3 +973,19 @@ end
 - SDK Reference: [sdk_reference.md](../5.%20unsorted/sdk_reference.md) (секции 1, 3)
 - Ревью: [specs_review.md](../5.%20unsorted/specs_review.md) (P6-P12, K1-K2)
 - Google Calendar OAuth: CLB-S04 (planned)
+
+---
+
+## Задачи
+
+| ID | Задача | Статус |
+|----|--------|--------|
+| [CLB-T011](../3.%20tasks/S02/CLB-T011_s02_migrations_models.md) | Миграции (users, host fields, ai_enabled, scheduled_calls) + модели | draft |
+| [CLB-T012](../3.%20tasks/S02/CLB-T012_s02_telegram_webhook_controller.md) | TelegramWebhooksController — webhook, auth, idempotency | draft |
+| [CLB-T013](../3.%20tasks/S02/CLB-T013_s02_telegram_bot_service.md) | TelegramBotService — отправка сообщений, inline-кнопки | draft |
+| [CLB-T014](../3.%20tasks/S02/CLB-T014_s02_calendar_link_service.md) | CalendarLinkService + ParseScheduleService (NLP) | draft |
+| [CLB-T015](../3.%20tasks/S02/CLB-T015_s02_telegram_command_handler.md) | TelegramCommandHandler — команды бота | draft |
+| [CLB-T016](../3.%20tasks/S02/CLB-T016_s02_schedule_flow.md) | /schedule flow — state machine + NLP | draft |
+| [CLB-T017](../3.%20tasks/S02/CLB-T017_s02_send_reminder_job.md) | SendReminderJob — напоминания за 10 мин | draft |
+| [CLB-T018](../3.%20tasks/S02/CLB-T018_s02_host_token_end_for_everyone.md) | Host Token + End for Everyone | draft |
+| [CLB-T019](../3.%20tasks/S02/CLB-T019_s02_integration_tests.md) | Интеграционные тесты S02 | draft |

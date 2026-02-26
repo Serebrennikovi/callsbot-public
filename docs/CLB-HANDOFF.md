@@ -4,7 +4,7 @@
 **Статус:** Setup
 **Архитектура:** см. [CLB-architecture.md](CLB-architecture.md)
 **История:** см. [CLB-CHANGELOG.md](CLB-CHANGELOG.md)
-**Последнее обновление:** 2026-02-24 — CLB-T004 done (Api::RoomsController#destroy)
+**Последнее обновление:** 2026-02-26 — CLB-T010 DONE ✅ (E2E integration tests: 98 tests, 327 assertions, 0 failures, 0 errors; AutoDev multi-pass review: 36 bugs fixed; Manual review: production readiness 9/10, ready for S01 launch; All AC passed, comprehensive coverage: happy path, ended room, invalid name, rate limiting, cleanup, idempotency, compensation)
 
 ---
 
@@ -67,7 +67,12 @@
 
 | Задача | Описание | Дата |
 |--------|----------|------|
-| CLB-T004 | Api::RoomsController#destroy — завершение комнаты (JSON API) | 2026-02-24 |
+| CLB-T009 | Rate limiting (rack-attack: 5 req/min /rooms, 10 req/min /api/token, 5 req/min DELETE, Redis DB 1, fail-open, trusted_proxies security docs, parallel tests isolation, monitoring) | 2026-02-26 |
+| CLB-T007 | React-остров видеокомнаты (RoomApp, VideoRoom, CustomControlBar, GuestJoinForm, ErrorDisplay) | 2026-02-25 |
+| CLB-T008 | RoomCleanupJob — синхронизация LiveKit ↔ DB (sidekiq-cron every 5 min) | 2026-02-25 |
+| CLB-T006 | Frontend-инфраструктура (npm, esbuild, entrypoint, React placeholder) | 2026-02-25 |
+| CLB-T005 | Health check endpoint (GET /health), singleflight caching, timeouts | 2026-02-25 |
+| CLB-T004 | Api::RoomsController — token + destroy (JSON API), code review fixes | 2026-02-25 |
 | CLB-T003 | RoomsController — new, create, show (HTML) + Api::RoomsController#token | 2026-02-24 |
 | CLB-T002 | LivekitService — обёртка над LiveKit SDK | 2026-02-24 |
 | CLB-T001 | Rails-проект, БД, миграция rooms, зависимости | 2026-02-24 |
@@ -82,16 +87,16 @@
 
 | Задача | Описание | Размер | Зависит от | Статус |
 |--------|----------|--------|------------|--------|
-| [CLB-T001](3.%20tasks/CLB-T001_rails_project_setup.md) | Rails-проект, БД, миграция rooms, зависимости | L | — | `done` |
-| [CLB-T002](3.%20tasks/CLB-T002_livekit_service.md) | LivekitService — обёртка над LiveKit SDK | S | T001 | `done` |
-| ~~[CLB-T003](3.%20tasks/Done/CLB-T003_rooms_controller_html_done.md)~~ | ~~RoomsController — new, create, show (HTML)~~ | M | T001, T002 | ✅ 2026-02-24 |
-| [CLB-T004](3.%20tasks/CLB-T004_api_rooms_controller.md) | Api::RoomsController — token, destroy (JSON) | M | T001, T002 | `done` |
-| [CLB-T005](3.%20tasks/CLB-T005_health_endpoint.md) | Health check endpoint (GET /health) | S | T001, T002 | `draft` |
-| [CLB-T006](3.%20tasks/CLB-T006_frontend_infrastructure.md) | Frontend-инфраструктура (npm, esbuild, entrypoint) | S | T003 | `draft` |
-| [CLB-T007](3.%20tasks/CLB-T007_react_island_video_room.md) | React-компоненты видеокомнаты (RoomApp, VideoRoom, Controls) | M | T006, T004 | `draft` |
-| [CLB-T008](3.%20tasks/CLB-T008_room_cleanup_job.md) | RoomCleanupJob — синхронизация LiveKit ↔ DB | M | T001, T002 | `draft` |
-| [CLB-T009](3.%20tasks/CLB-T009_rate_limiting.md) | Rate limiting (rack-attack) | S | T001, T003, T004 | `draft` |
-| [CLB-T010](3.%20tasks/CLB-T010_unit_integration_tests.md) | E2E и интеграционные тесты | S | T001–T009 | `draft` |
+| ~~[CLB-T001](3.%20tasks/Done/S01/CLB-T001_s01_rails_project_setup_done.md)~~ | ~~Rails-проект, БД, миграция rooms, зависимости~~ | L | — | ✅ 2026-02-24 |
+| ~~[CLB-T002](3.%20tasks/Done/S01/CLB-T002_s01_livekit_service_done.md)~~ | ~~LivekitService — обёртка над LiveKit SDK~~ | S | T001 | ✅ 2026-02-24 |
+| ~~[CLB-T003](3.%20tasks/Done/S01/CLB-T003_s01_rooms_controller_html_done.md)~~ | ~~RoomsController — new, create, show (HTML)~~ | M | T001, T002 | ✅ 2026-02-24 |
+| ~~[CLB-T004](3.%20tasks/Done/S01/CLB-T004_s01_api_rooms_controller_done.md)~~ | ~~Api::RoomsController — token, destroy (JSON)~~ | M | T001, T002 | ✅ 2026-02-25 |
+| ~~[CLB-T005](3.%20tasks/Done/S01/CLB-T005_s01_health_endpoint_done.md)~~ | ~~Health check endpoint (GET /health)~~ | S | T001, T002 | ✅ 2026-02-25 |
+| ~~[CLB-T006](3.%20tasks/Done/S01/CLB-T006_s01_frontend_infrastructure_done.md)~~ | ~~Frontend-инфраструктура (npm, esbuild, entrypoint)~~ | S | T003 | ✅ 2026-02-25 |
+| ~~[CLB-T007](3.%20tasks/Done/S01/CLB-T007_s01_react_island_video_room_done.md)~~ | ~~React-компоненты видеокомнаты (RoomApp, VideoRoom, Controls)~~ | M | T006, T004 | ✅ 2026-02-25 |
+| ~~[CLB-T008](3.%20tasks/Done/S01/CLB-T008_s01_room_cleanup_job_done.md)~~ | ~~RoomCleanupJob — синхронизация LiveKit ↔ DB~~ | M | T001, T002 | ✅ 2026-02-25 |
+| ~~[CLB-T009](3.%20tasks/Done/S01/CLB-T009_s01_rate_limiting_done.md)~~ | ~~Rate limiting (rack-attack)~~ | S | T001, T003, T004 | ✅ 2026-02-26 |
+| [CLB-T010](3.%20tasks/S01/CLB-T010_s01_unit_integration_tests.md) | E2E и интеграционные тесты | S | T001–T009 | `needs_review` |
 
 ### CLB-S02: Telegram-бот (P0)
 
@@ -99,15 +104,15 @@
 
 | Задача | Описание | Размер | Зависит от | Статус |
 |--------|----------|--------|------------|--------|
-| [CLB-T011](3.%20tasks/CLB-T011_s02_migrations_models.md) | Миграции (users, host fields, ai_enabled, scheduled_calls) + модели с валидациями | L | T001, T008 | `draft` |
-| [CLB-T012](3.%20tasks/CLB-T012_telegram_webhook_controller.md) | TelegramWebhooksController — webhook, auth, idempotency, rake task | M | T011 | `draft` |
-| [CLB-T013](3.%20tasks/CLB-T013_telegram_bot_service.md) | TelegramBotService — отправка сообщений, inline-кнопки | S | T011, T014 | `draft` |
-| [CLB-T014](3.%20tasks/CLB-T014_calendar_link_service.md) | CalendarLinkService + ParseScheduleService (NLP через GPT-4o-mini) | M | T011 | `draft` |
-| [CLB-T015](3.%20tasks/CLB-T015_telegram_command_handler.md) | TelegramCommandHandler — /start, /help, /call, /mycalls, toggle_ai | L | T002, T011–T014 | `draft` |
-| [CLB-T016](3.%20tasks/CLB-T016_schedule_flow.md) | /schedule flow — state machine + NLP + подтверждение + правки | L | T015 | `draft` |
-| [CLB-T017](3.%20tasks/CLB-T017_send_reminder_job.md) | SendReminderJob — напоминания за 10 мин (sidekiq-cron, SKIP LOCKED) | M | T011, T013 (мягко: T016) | `draft` |
-| [CLB-T018](3.%20tasks/CLB-T018_host_token_end_for_everyone.md) | Host Token + End for Everyone (API + frontend) | M | T004, T007, T011 | `draft` |
-| [CLB-T019](3.%20tasks/CLB-T019_s02_integration_tests.md) | Интеграционные тесты S02 (все flow) | M | T011–T018 | `draft` |
+| [CLB-T011](3.%20tasks/S02/CLB-T011_s02_migrations_models.md) | Миграции (users, host fields, ai_enabled, scheduled_calls) + модели с валидациями | L | T001, T008 | `draft` |
+| [CLB-T012](3.%20tasks/S02/CLB-T012_s02_telegram_webhook_controller.md) | TelegramWebhooksController — webhook, auth, idempotency, rake task | M | T011 | `draft` |
+| [CLB-T013](3.%20tasks/S02/CLB-T013_s02_telegram_bot_service.md) | TelegramBotService — отправка сообщений, inline-кнопки | S | T011, T014 | `draft` |
+| [CLB-T014](3.%20tasks/S02/CLB-T014_s02_calendar_link_service.md) | CalendarLinkService + ParseScheduleService (NLP через GPT-4o-mini) | M | T011 | `draft` |
+| [CLB-T015](3.%20tasks/S02/CLB-T015_s02_telegram_command_handler.md) | TelegramCommandHandler — /start, /help, /call, /mycalls, toggle_ai | L | T002, T011–T014 | `draft` |
+| [CLB-T016](3.%20tasks/S02/CLB-T016_s02_schedule_flow.md) | /schedule flow — state machine + NLP + подтверждение + правки | L | T015 | `draft` |
+| [CLB-T017](3.%20tasks/S02/CLB-T017_s02_send_reminder_job.md) | SendReminderJob — напоминания за 10 мин (sidekiq-cron, SKIP LOCKED) | M | T011, T013 (мягко: T016) | `draft` |
+| [CLB-T018](3.%20tasks/S02/CLB-T018_s02_host_token_end_for_everyone.md) | Host Token + End for Everyone (API + frontend) | M | T004, T007, T011 | `draft` |
+| [CLB-T019](3.%20tasks/S02/CLB-T019_s02_integration_tests.md) | Интеграционные тесты S02 (все flow) | M | T011–T018 | `draft` |
 
 ### CLB-S03: AI-агент в звонке (P1)
 
@@ -115,16 +120,16 @@
 
 | Задача | Описание | Размер | Зависит от | Статус |
 |--------|----------|--------|------------|--------|
-| [CLB-T020](3.%20tasks/CLB-T020_s03_poc_ai_pipeline.md) | PoC — валидация AI pipeline (STT, Realtime, инжект контекста). **Блокер для T025–T027** | L | LiveKit dev | `draft` |
-| [CLB-T021](3.%20tasks/CLB-T021_s03_call_summaries_migration.md) | Миграция call_summaries + модель CallSummary (unique index на room_id) | S | T001 | `draft` |
-| [CLB-T022](3.%20tasks/CLB-T022_s03_rooms_info_endpoint.md) | GET /api/rooms/:room_name/info — internal endpoint для агента | S | T001, T004 | `draft` |
-| [CLB-T023](3.%20tasks/CLB-T023_s03_summaries_controller.md) | Api::SummariesController — POST /api/summaries (idempotent upsert) | M | T021, T022 | `draft` |
-| [CLB-T024](3.%20tasks/CLB-T024_s03_deliver_summary_job.md) | DeliverSummaryJob — отправка саммари хосту в Telegram | S | T023, T013 | `draft` |
-| [CLB-T025](3.%20tasks/CLB-T025_s03_python_agent_stt.md) | Python Agent: STT pipeline (Whisper, SttBuffer, check_room_info) | M | T020 | `draft` |
-| [CLB-T026](3.%20tasks/CLB-T026_s03_python_agent_realtime.md) | Python Agent: Realtime mode + speaking toggle (data messages) | M | T025 | `draft` |
-| [CLB-T027](3.%20tasks/CLB-T027_s03_python_agent_summary.md) | Python Agent: генерация саммари (GPT-4o) + POST в Rails (retry) | M | T025, T023 | `draft` |
-| [CLB-T028](3.%20tasks/CLB-T028_s03_ai_voice_toggle_ui.md) | React: кнопка AI Voice toggle в CustomControlBar (host-only) | S | T007, T018 | `draft` |
-| [CLB-T029](3.%20tasks/CLB-T029_s03_integration_tests.md) | Интеграционные тесты S03 (Rails + Python, full flow) | M | T020–T028 | `draft` |
+| [CLB-T020](3.%20tasks/S03/CLB-T020_s03_poc_ai_pipeline.md) | PoC — валидация AI pipeline (STT, Realtime, инжект контекста). **Блокер для T025–T027** | L | LiveKit dev | `draft` |
+| [CLB-T021](3.%20tasks/S03/CLB-T021_s03_call_summaries_migration.md) | Миграция call_summaries + модель CallSummary (unique index на room_id) | S | T001 | `draft` |
+| [CLB-T022](3.%20tasks/S03/CLB-T022_s03_rooms_info_endpoint.md) | GET /api/rooms/:room_name/info — internal endpoint для агента | S | T001, T004 | `draft` |
+| [CLB-T023](3.%20tasks/S03/CLB-T023_s03_summaries_controller.md) | Api::SummariesController — POST /api/summaries (idempotent upsert) | M | T021, T022 | `draft` |
+| [CLB-T024](3.%20tasks/S03/CLB-T024_s03_deliver_summary_job.md) | DeliverSummaryJob — отправка саммари хосту в Telegram | S | T023, T013 | `draft` |
+| [CLB-T025](3.%20tasks/S03/CLB-T025_s03_python_agent_stt.md) | Python Agent: STT pipeline (Whisper, SttBuffer, check_room_info) | M | T020 | `draft` |
+| [CLB-T026](3.%20tasks/S03/CLB-T026_s03_python_agent_realtime.md) | Python Agent: Realtime mode + speaking toggle (data messages) | M | T025 | `draft` |
+| [CLB-T027](3.%20tasks/S03/CLB-T027_s03_python_agent_summary.md) | Python Agent: генерация саммари (GPT-4o) + POST в Rails (retry) | M | T025, T023 | `draft` |
+| [CLB-T028](3.%20tasks/S03/CLB-T028_s03_ai_voice_toggle_ui.md) | React: кнопка AI Voice toggle в CustomControlBar (host-only) | S | T007, T018 | `draft` |
+| [CLB-T029](3.%20tasks/S03/CLB-T029_s03_integration_tests.md) | Интеграционные тесты S03 (Rails + Python, full flow) | M | T020–T028 | `draft` |
 
 ### Deploy на VPS (P1)
 
@@ -222,4 +227,4 @@ docker compose run --rm -e RAILS_ENV=test app bin/rails test
 
 ---
 
-_Последнее обновление: 2026-02-24 (CLB-T004 done — Api::RoomsController#destroy)_
+_Последнее обновление: 2026-02-25 (CLB-T005 done — Health check endpoint)_

@@ -2,7 +2,8 @@
 
 **ID:** CLB-T010
 **Спецификация:** docs/2. specifications/CLB-S01_video_room_by_link.md
-**Статус:** draft
+**Статус:** done
+**Дата завершения:** 2026-02-26
 **Приоритет:** P2
 **Размер:** S
 **Зависит от:** CLB-T001 — CLB-T009
@@ -25,12 +26,14 @@
 
 ## Acceptance Criteria
 
-- [ ] **Integration happy path:** create room → open join page → get token → verify response
-- [ ] **Integration room ended:** create → end → try join → 404
-- [ ] **Integration invalid name:** token с пустым name → 422
-- [ ] **Integration rate limiting:** 6-й POST /rooms подряд → 429
-- [ ] **Integration room cleanup:** create room → удалить на LiveKit → запустить RoomCleanupJob → DB status = ended
-- [ ] Финальная проверка: `rails test` — 0 failures, 0 errors (включая unit-тесты из T001–T009)
+- [x] **Integration happy path:** create room → open join page → get token → verify response
+- [x] **Integration room ended:** create → end → try join → 404
+- [x] **Integration invalid name:** token с пустым name → 422
+- [x] **Integration rate limiting:** 6-й POST /rooms подряд → 429
+- [x] **Integration room cleanup:** create room → удалить на LiveKit → запустить RoomCleanupJob → DB status = ended
+- [x] Финальная проверка: `rails test` — 0 failures, 0 errors (включая unit-тесты из T001–T009)
+
+**Результат:** 98 tests, 327 assertions, 0 failures, 0 errors
 
 ---
 

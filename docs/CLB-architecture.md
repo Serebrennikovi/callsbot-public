@@ -2,7 +2,7 @@
 
 > Standalone видеозвонки с AI-агентом и Telegram-ботом.
 > **Статус:** draft
-> **Последнее обновление:** 2026-02-24 (v3.5 — шестое ревью: ai_enabled → S02, индексы, toggle_ai auth)
+> **Последнее обновление:** 2026-02-26 (v3.6 — CLB-T007, T008, T009 done: React video room, RoomCleanupJob, rate limiting, Redis separation)
 
 ---
 
@@ -158,31 +158,32 @@ call_summaries (CLB-S03)
 ### 1. Rails App
 
 **Контроллеры:**
-- `RoomsController` — new, create, show (join page)
-- `HealthController` — GET /health (проверка PostgreSQL + Redis + LiveKit connectivity). Реализуется в CLB-S01
+- `RoomsController` — new, create, show (join page). Turbo visit control disabled на rooms#show. LIVEKIT_WS_URL validation
+- `HealthController` — GET /health (PostgreSQL + Redis + LiveKit connectivity, singleflight pattern с mutex, 60s TTL cache, timeouts: PG 5s, Redis 3s, LiveKit 5s)
 - `TelegramWebhooksController` — обработка TG команд и callback_query (с idempotency по update_id)
-- `Api::RoomsController` — генерация JWT токенов (lazy LiveKit room creation, host_secret → roomAdmin), DELETE destroy, GET info (internal, для агента). `protect_from_forgery with: :null_session`
+- `Api::RoomsController` — генерация JWT токенов (lazy LiveKit room creation, host_secret → roomAdmin, database lock для race condition), DELETE destroy (atomic update WHERE status='active'), GET info (internal, для агента). `protect_from_forgery with: :null_session`. API key auth для DELETE (X-Api-Key)
 - `Api::SummariesController` — приём саммари от AI агента (idempotent, unique constraint)
 
 **Сервисы:**
-- `LivekitService` — обёртка над livekit-server-sdk-ruby
+- `LivekitService` — обёртка над livekit-server-sdk-ruby. Thread-safe singleton (Mutex), Faraday timeouts (open: 3s, read: 5s). Методы: create_room, generate_token, delete_room, list_rooms
 - `TelegramBotService` — отправка сообщений в TG, inline-кнопки
 - `TelegramCommandHandler` — роутинг команд, state machine для /schedule
 - `ParseScheduleService` — NLP-парсинг /schedule через GPT-4o-mini
 - `CalendarLinkService` — генерация Google Calendar deeplink
 
 **Background Jobs:**
-- `RoomCleanupJob` — синхронизация LiveKit ↔ DB (каждые 5 мин, проверяет active rooms, исключает scheduled rooms с будущими звонками)
+- `RoomCleanupJob` — синхронизация LiveKit ↔ DB (каждые 5 мин через sidekiq-cron, distributed lock через Redis, проверяет active rooms старше 10 мин, исключает scheduled rooms с будущими звонками)
 - `SendReminderJob` — напоминания за 10 мин (cron каждую минуту, `FOR UPDATE SKIP LOCKED`)
 - `DeliverSummaryJob` — отправка саммари в TG после звонка
 
 ### 2. Frontend
 
 **React-остров (только rooms#show):**
-- `RoomApp.jsx` — root, state machine (idle → joining → connected → error → ended)
-- `GuestJoinForm.jsx` — ввод имени
-- `VideoRoom.jsx` — `<LiveKitRoom>` + `<GridLayout>` + `<RoomAudioRenderer>`
-- `CustomControlBar.jsx` — mic, camera, leave, AI voice toggle
+- `RoomApp.jsx` — root, state machine (idle → joining → connected → error → ended), fetch timeout 30s, atomic state updates, reconnecting state, SameSite=Strict CSRF protection
+- `GuestJoinForm.jsx` — ввод имени (1-30 символов, Latin + Cyrillic, trimmed validation)
+- `VideoRoom.jsx` — `<LiveKitRoom>` + `<GridLayout>` + `<RoomAudioRenderer>`, connection timeout 10s, participant.sid keys, loading state
+- `CustomControlBar.jsx` — mic, camera, leave (disconnect timeout 5s), AI voice toggle (S03)
+- `ErrorBoundary.jsx` — React Error Boundary для graceful error handling
 
 **Остальные страницы:** Rails views + Hotwire (Turbo + Stimulus)
 
@@ -209,12 +210,41 @@ call_summaries (CLB-S03)
 
 ---
 
+## Rate Limiting (rack-attack)
+
+| Endpoint | Limit | Period | Scope |
+|----------|-------|--------|-------|
+| POST /rooms | 5 requests | 60s | per IP |
+| POST /api/rooms/:room_name/token | 10 requests | 60s | per IP |
+| DELETE /api/rooms/:room_name | 5 requests | 60s | per IP |
+
+**Конфигурация:**
+- Redis DB 1 для throttle counters (отдельная от Sidekiq и Rails.cache)
+- Fail-open при Redis недоступности (логирование через ActiveSupport::Notifications)
+- Test environment: MemoryStore per worker (namespace isolation для parallel tests)
+- Production: `trusted_proxies` настроены для корректного req.ip за Caddy reverse proxy
+
+---
+
+## Redis Database Separation
+
+| Database | Назначение | Конфигурация |
+|----------|-----------|--------------|
+| DB 0 | Sidekiq jobs | REDIS_URL env variable |
+| DB 1 | Rack::Attack throttle counters | config/initializers/rack_attack.rb |
+| DB 2 | Rails.cache (production) | config/environments/production.rb |
+
+> **Обоснование:** Предотвращает interference между INCR operations (throttling) и Sidekiq job queues. Отдельный cache store для production обеспечивает shared throttle counters между репликами.
+
+---
+
 ## Аутентификация
 
 | Контекст | Механизм |
 |----------|----------|
 | Browser → Join page | Публичный доступ (знание room_name) |
 | Browser → Token API | Валидация name; host_secret → roomAdmin |
+| Browser → DELETE API | X-Api-Key header или api_key query param (ROOMS_API_KEY env) |
 | TG Bot → Rails | Telegram webhook secret_token |
 | Rails → LiveKit | LiveKit API Key + Secret |
 | Agent → LiveKit | LiveKit API Key + Secret |
@@ -245,14 +275,19 @@ LIVEKIT_API_SECRET=...
 TELEGRAM_BOT_TOKEN=...
 TELEGRAM_WEBHOOK_SECRET=...
 
-# Redis
-REDIS_URL=redis://127.0.0.1:6379/0
+# Redis (database separation)
+REDIS_URL=redis://127.0.0.1:6379/0  # DB 0: Sidekiq jobs
+# DB 1: Rack::Attack throttle counters (auto-configured)
+# DB 2: Rails.cache (auto-configured in production)
 
 # Internal
 INTERNAL_SECRET=...
 
 # OpenAI (для NLP-парсинга /schedule + AI agent summaries)
 OPENAI_API_KEY=...
+
+# Security
+ROOMS_API_KEY=...  # API key для DELETE /api/rooms/:room_name (S01)
 ```
 
 ---

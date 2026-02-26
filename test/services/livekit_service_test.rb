@@ -19,6 +19,9 @@ class LivekitServiceTest < ActiveSupport::TestCase
     ENV["LIVEKIT_URL"] = "https://test.livekit.cloud"
     ENV["LIVEKIT_API_KEY"] = "test_api_key"
     ENV["LIVEKIT_API_SECRET"] = "test_api_secret_that_is_long_enough_for_jwt"
+
+    # Clear thread-local client to ensure clean state for each test
+    Thread.current[:livekit_room_client] = nil
   end
 
   teardown do
@@ -30,6 +33,9 @@ class LivekitServiceTest < ActiveSupport::TestCase
         ENV[key] = value
       end
     end
+
+    # Clear thread-local client after test
+    Thread.current[:livekit_room_client] = nil
   end
 
   test "initializes with ENV variables" do
@@ -47,6 +53,8 @@ class LivekitServiceTest < ActiveSupport::TestCase
 
     ::LiveKit::RoomServiceClient.stub :new, @mock_room_client do
       service = LivekitService.new
+      # Set thread-local client to mock to bypass room_client method
+      Thread.current[:livekit_room_client] = @mock_room_client
       result = service.create_room(room_name, empty_timeout: empty_timeout)
 
       assert_equal room_name, result.name
@@ -165,6 +173,8 @@ class LivekitServiceTest < ActiveSupport::TestCase
 
     ::LiveKit::RoomServiceClient.stub :new, @mock_room_client do
       service = LivekitService.new
+      # Set thread-local client to mock to bypass room_client method
+      Thread.current[:livekit_room_client] = @mock_room_client
       assert_raises(LivekitService::Error) { service.create_room("bad_room") }
     end
 

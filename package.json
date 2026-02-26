@@ -2,8 +2,10 @@
   "name": "callsbot",
   "private": true,
   "scripts": {
-    "build": "esbuild app/javascript/application.js --bundle --sourcemap --format=iife --outdir=app/assets/builds --loader:.js=jsx --loader:.jsx=jsx",
-    "build:css": "npx @tailwindcss/cli -i ./app/assets/stylesheets/application.tailwind.css -o ./app/assets/builds/application.css --minify"
+    "build": "esbuild app/javascript/application.js app/javascript/entrypoints/room.js --bundle --minify --format=iife --outdir=app/assets/builds --entry-names=[name] --loader:.js=jsx --loader:.jsx=jsx",
+    "build:dev": "esbuild app/javascript/application.js app/javascript/entrypoints/room.js --bundle --sourcemap --format=iife --outdir=app/assets/builds --entry-names=[name] --loader:.js=jsx --loader:.jsx=jsx",
+    "build:css": "npx @tailwindcss/cli -i ./app/assets/stylesheets/application.tailwind.css -o ./app/assets/builds/application.css --minify",
+    "build:analyze": "esbuild app/javascript/application.js app/javascript/entrypoints/room.js --bundle --minify --format=iife --outdir=app/assets/builds --entry-names=[name] --loader:.js=jsx --loader:.jsx=jsx --metafile=app/assets/builds/meta.json --analyze"
   },
   "devDependencies": {
     "esbuild": "^0.19.0"
@@ -11,7 +13,12 @@
   "dependencies": {
     "@hotwired/stimulus": "^3.2.0",
     "@hotwired/turbo-rails": "^8.0.0",
+    "@livekit/components-react": "^2.0.0",
+    "@livekit/components-styles": "^1.0.0",
     "@tailwindcss/cli": "^4.0.0",
+    "livekit-client": "^2.0.0",
+    "react": "^18.0.0",
+    "react-dom": "^18.0.0",
     "tailwindcss": "^4.0.0"
   }
 }

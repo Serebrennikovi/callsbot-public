@@ -320,6 +320,7 @@ GEM
       railties (>= 6.0.0)
     stringio (3.2.0)
     thor (1.5.0)
+    timecop (0.9.10)
     timeout (0.6.0)
     tsort (0.2.0)
     turbo-rails (2.0.23)
@@ -378,6 +379,7 @@ DEPENDENCIES
   sidekiq-cron
   sprockets-rails
   stimulus-rails
+  timecop
   turbo-rails
   tzinfo-data
   web-console

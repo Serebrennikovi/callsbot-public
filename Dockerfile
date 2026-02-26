@@ -30,13 +30,11 @@ RUN apt-get update -qq && \
     apt-get install --no-install-recommends -y build-essential git libpq-dev libyaml-dev node-gyp pkg-config python-is-python3 && \
     rm -rf /var/lib/apt/lists /var/cache/apt/archives
 
-# Install JavaScript dependencies
-ARG NODE_VERSION=8.14.1
-ARG YARN_VERSION=latest
+# Install JavaScript dependencies (Node.js 20 LTS for esbuild 0.19+, React 18, livekit-client 2.x)
+ARG NODE_VERSION=20.18.1
 ENV PATH=/usr/local/node/bin:$PATH
 RUN curl -sL https://github.com/nodenv/node-build/archive/master.tar.gz | tar xz -C /tmp/ && \
     /tmp/node-build-master/bin/node-build "${NODE_VERSION}" /usr/local/node && \
-    npm install -g yarn@$YARN_VERSION && \
     rm -rf /tmp/node-build-master
 
 # Install application gems
@@ -45,12 +43,16 @@ RUN bundle install && \
     rm -rf ~/.bundle/ "${BUNDLE_PATH}"/ruby/*/cache "${BUNDLE_PATH}"/ruby/*/bundler/gems/*/.git && \
     bundle exec bootsnap precompile --gemfile
 
-# Install node modules
-COPY package.json yarn.lock ./
-RUN yarn install --frozen-lockfile
+# Install node modules (using npm ci with package-lock.json for deterministic installs)
+COPY package.json package-lock.json ./
+RUN npm ci
 
 # Copy application code
 COPY . .
+
+# Clean build directory to prevent sourcemap leaks from development builds
+# This ensures assets:precompile generates fresh production builds without .map files
+RUN rm -rf app/assets/builds/*
 
 # Precompile bootsnap code for faster boot times
 RUN bundle exec bootsnap precompile app/ lib/
@@ -81,3 +83,27 @@ ENTRYPOINT ["/rails/bin/docker-entrypoint"]
 # Start the server by default, this can be overwritten at runtime
 EXPOSE 3000
 CMD ["./bin/rails", "server"]
+
+# =============================================
+# PRODUCTION NOTES - SIDEKIQ
+# =============================================
+# This Dockerfile only runs the Rails web server by default.
+# For background jobs (Sidekiq), you need a separate container:
+#
+# Option 1: Docker Compose (recommended for simple deploys)
+#   services:
+#     sidekiq:
+#       image: callsbot:latest
+#       command: ["bundle", "exec", "sidekiq"]
+#       env_file: .env
+#
+# Option 2: Kamal
+#   In config/deploy.yml, add an accessory:
+#   accessories:
+#     sidekiq:
+#       image: callsbot:latest
+#       cmd: bundle exec sidekiq
+#
+# The entrypoint script will verify database migrations are current
+# before starting Sidekiq (see bin/docker-entrypoint).
+# =============================================
