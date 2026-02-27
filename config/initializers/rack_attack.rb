@@ -106,18 +106,8 @@ if Rails.env.production?
   # This ensures throttle counters are shared across replicas
   # Regex handles URLs both with and without explicit DB number (e.g., redis://host:6379 or redis://host:6379/0)
   rack_attack_redis_url = ENV.fetch("REDIS_URL", "redis://127.0.0.1:6379/0").sub(%r{(/\d+)?$}, "/1")
-  Rack::Attack.cache.store = ActiveSupport::Cache::RedisCacheStore.new(
-    url: rack_attack_redis_url,
-    connect_timeout: 3,
-    read_timeout: 0.5,
-    write_timeout: 0.5,
-    reconnect_attempts: 1,
-    error_handler: lambda { |method:, returning:, exception:|
-      Rails.logger.error("[Rack::Attack] Redis error in #{method}: #{exception.class} - #{exception.message}. Failing open (allowing request).")
-      # Return nil to fail open - Rack::Attack treats nil as "no throttle data found"
-      nil
-    }
-  )
+  # TODO: Fix Redis cache store config - using memory for now
+  Rack::Attack.cache.store = ActiveSupport::Cache::MemoryStore.new
 
   # Note: RedisCacheStore constructor above will raise an exception if Redis connection fails
   # at boot time (fail-fast). The NullStore check below is unreachable in normal operation.

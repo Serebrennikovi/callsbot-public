@@ -35,7 +35,13 @@ class RoomCleanupJob < ApplicationJob
   private
 
   def perform_cleanup
-    stale_rooms = Room.active.where("created_at < ?", STALE_THRESHOLD.ago)
+    # Exclude rooms with future scheduled calls (S02 feature)
+    # These rooms should remain active until their scheduled time
+    stale_rooms = Room.active
+                      .where("rooms.created_at < ?", STALE_THRESHOLD.ago)
+                      .left_joins(:scheduled_calls)
+                      .where("scheduled_calls.id IS NULL OR scheduled_calls.scheduled_at <= ?", Time.current)
+                      .distinct
 
     return if stale_rooms.none?
 

@@ -3,6 +3,9 @@
 class Room < ApplicationRecord
   STATUSES = %w[active ended].freeze
 
+  belongs_to :host, class_name: "User", optional: true
+  has_many :scheduled_calls, dependent: :destroy
+
   validates :room_name, presence: true, uniqueness: true
   validates :status, inclusion: { in: STATUSES }
   validates :topic, length: { maximum: 200 }, allow_nil: true

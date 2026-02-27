@@ -2,9 +2,6 @@
 
 module Api
   class RoomsController < ApplicationController
-    # Allow ALL browsers/clients (fetch, mobile apps, API consumers)
-    # Overrides ApplicationController's allow_browser versions: :modern
-    allow_browser versions: :all
     # Skip CSRF verification for JSON API endpoints
     protect_from_forgery with: :null_session
 

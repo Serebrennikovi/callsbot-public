@@ -81,6 +81,19 @@
 
 ## Текущая работа
 
+### Deploy на VPS (P0 — критично!)
+
+Спека: [CLB-S04_production_deployment.md](2.%20specifications/CLB-S04_production_deployment.md)
+
+| Задача | Описание | Размер | Зависит от | Статус |
+|--------|----------|--------|------------|--------|
+| [CLB-T030](3.%20tasks/Deploy/CLB-T030_deploy_server_preparation.md) | Подготовка сервера (swap, SSH-ключ GitHub) | S | — | `draft` |
+| [CLB-T031](3.%20tasks/Deploy/CLB-T031_deploy_ngrok_setup.md) | Настройка ngrok tunnel (systemd service) | M | T030 | `draft` |
+| [CLB-T032](3.%20tasks/Deploy/CLB-T032_deploy_env_configuration.md) | Конфигурация production (.env.prod, docker-compose) | S | T030, T031 | `draft` |
+| [CLB-T033](3.%20tasks/Deploy/CLB-T033_deploy_docker_launch.md) | Запуск Docker-контейнеров (build, up, migrations) | M | T030, T031, T032 | `draft` |
+| [CLB-T034](3.%20tasks/Deploy/CLB-T034_deploy_e2e_testing.md) | E2E тестирование на production | S | T033 | `draft` |
+| [CLB-T035](3.%20tasks/Deploy/CLB-T035_deploy_automation_script.md) | Автоматизация деплоя (deploy.sh script) | S | T033, T034 | `draft` |
+
 ### CLB-S01: Видеокомната по ссылке (P0)
 
 Спека: [CLB-S01_video_room_by_link.md](2.%20specifications/CLB-S01_video_room_by_link.md)
@@ -130,12 +143,6 @@
 | [CLB-T027](3.%20tasks/S03/CLB-T027_s03_python_agent_summary.md) | Python Agent: генерация саммари (GPT-4o) + POST в Rails (retry) | M | T025, T023 | `draft` |
 | [CLB-T028](3.%20tasks/S03/CLB-T028_s03_ai_voice_toggle_ui.md) | React: кнопка AI Voice toggle в CustomControlBar (host-only) | S | T007, T018 | `draft` |
 | [CLB-T029](3.%20tasks/S03/CLB-T029_s03_integration_tests.md) | Интеграционные тесты S03 (Rails + Python, full flow) | M | T020–T028 | `draft` |
-
-### Deploy на VPS (P1)
-
-| Задача | Описание | Статус |
-|--------|----------|--------|
-| — | Caddy, systemd (Rails + AI Agent), LiveKit server, agent/README.md | `pending` |
 
 ---
 

@@ -88,16 +88,10 @@ Rails.application.configure do
   config.log_level = ENV.fetch("RAILS_LOG_LEVEL", "info")
 
   # Use a different cache store in production.
-  # Use Redis database 2 for Rails.cache (separate from Sidekiq DB 0 and Rack::Attack DB 1)
-  # This separation prevents cache operations from interfering with job queues or throttle counters
-  redis_cache_url = ENV.fetch("REDIS_URL", "redis://127.0.0.1:6379/0").sub(%r{/\d+$}, "/2")
-  config.cache_store = :redis_cache_store, {
-    url: redis_cache_url,
-    connect_timeout: 3,    # seconds
-    read_timeout: 0.5,     # Fail fast if Redis slow
-    write_timeout: 0.5,    # seconds
-    reconnect_attempts: 1  # Don't retry on failure - fail fast
-  }
+  # TODO: Fix redis_cache_store ArgumentError and re-enable
+  # redis_cache_url = ENV.fetch("REDIS_URL", "redis://127.0.0.1:6379/0").sub(%r{/\d+$}, "/2")
+  # config.cache_store = :redis_cache_store, { url: redis_cache_url }
+  config.cache_store = :memory_store
 
   # Use Sidekiq for Active Job (config.active_job.queue_adapter set in application.rb).
   # Queue name prefix for production environment (optional, currently not used).

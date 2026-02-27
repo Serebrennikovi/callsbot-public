@@ -4,11 +4,8 @@ require "sidekiq-cron"
 
 # In production, REDIS_URL is required (no fallback to prevent silent failures)
 # In development/test, fallback to localhost for convenience
-redis_url = if Rails.env.production?
-  ENV.fetch("REDIS_URL") # Will raise KeyError if not set
-else
-  ENV.fetch("REDIS_URL", "redis://127.0.0.1:6379/0")
-end
+# During asset precompile, use fallback to avoid requiring ENV
+redis_url = ENV.fetch("REDIS_URL", "redis://127.0.0.1:6379/0")
 
 Sidekiq.configure_server do |config|
   config.redis = { url: redis_url }

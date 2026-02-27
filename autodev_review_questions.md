@@ -1,170 +1,91 @@
-# Review Questions: CLB-T007
+# Review Questions: CLB-T010
 
-**Generated:** 2026-02-25
-**Review type:** review_v2 (bug hunting — security, SDK correctness, error handling, production readiness)
-**Scope:**
-- `app/javascript/entrypoints/room.js`
-- `app/javascript/components/RoomApp.jsx`
-- `app/javascript/components/GuestJoinForm.jsx`
-- `app/javascript/components/VideoRoom.jsx`
-- `app/javascript/components/CustomControlBar.jsx`
-- `app/javascript/components/ErrorDisplay.jsx`
-- `app/javascript/components/ErrorBoundary.jsx`
-- `app/views/rooms/show.html.erb`
-- `app/controllers/rooms_controller.rb`
-- `app/controllers/api/rooms_controller.rb`
+**Generated:** 2026-02-27
+**Review Type:** review_v2 (поиск багов — security, SDK correctness, error handling, production readiness)
+**Scope:** test/integration/full_flow_test.rb
 
 ---
 
 ## Questions
 
-### room.js
+### test/integration/full_flow_test.rb (Integration tests)
 
-- Q1: room.js:14-50 — There's an inline `ErrorDisplay` component defined. This duplicates logic with `ErrorDisplay.jsx`. If `ErrorDisplay.jsx` changes (e.g., styling, structure), will the inline fallback match? Could this divergence confuse users?
+#### Security & SDK Correctness
 
-- Q2: room.js:75 — After unmount error, we force `container.innerHTML = ''`. This clears ALL content. If there's non-React content in the container (data attributes, etc.), will this cause issues? Does the container have ONLY React content at this point?
+- Q1: full_flow_test.rb:63-64 — Тест ожидает вызов `create_room` с `empty_timeout: 300`. SDK reference (docs/5. unsorted/sdk_reference.md:88-90) показывает что метод принимает именованные параметры. Но mock использует `expect` с позиционными и именованными аргументами одновременно: `expect :create_room, mock_room_data, [ String ], empty_timeout: 300`. Верифицирует ли Minitest::Mock корректность именованных параметров? Или этот тест пропустит ситуацию если код передаст `empty_timeout: 600`?
 
-- Q3: room.js:103 — Guard checks `container.dataset.initialized === 'true' && currentRoot !== null`. The comment says "Turbo cache resurrection". If Turbo cache contains `initialized='true'` but `currentRoot=null`, we skip the guard and proceed. Does `cleanupPreviousRoot()` at line 109 handle this case correctly? Will it clear the stale `initialized` flag?
+- Q2: full_flow_test.rb:49 — Комментарий говорит "use REAL generate_token" для проверки `room_admin: false` и JWT signature. Но LivekitService#generate_token (app/services/livekit_service.rb:101) имеет параметр `room_admin: false` с дефолтом. Если тест вызовет метод БЕЗ указания `room_admin:`, он всё равно получит false. Как тест гарантирует, что production код ЯВНО передаёт `room_admin: false` а не полагается на дефолт?
 
-- Q4: room.js:122-129 — We check for missing data attributes AFTER calling `createRoot(container)`. If `roomName` is missing, we render `ErrorDisplay` but still have a valid React root. If user navigates away immediately after, will `currentRoot.unmount()` be called properly, or does the error path skip cleanup?
+- Q3: full_flow_test.rb:186 — Тест проверяет что `"Пользователь"` (кириллица) возвращает 200 OK. Но не проверяет РЕАЛЬНЫЙ вызов SDK. NAME_REGEX в Api::RoomsController:15 разрешает `\p{L}` (Unicode letters). Но SDK LiveKit (sdk_reference.md:103) генерирует JWT с полем `name`. Есть ли ограничения на Unicode в LiveKit JWT? Пропустит ли LiveKit кириллицу или выбросит encoding error при подключении клиента?
 
-- Q5: room.js:156-171 — Fallback error rendering uses `textContent` and `createElement` to avoid XSS. But the inline `ErrorDisplay` component at line 14-50 uses JSX with string interpolation `{message}`. If `message` comes from `error.message` (user-controlled via SDK), is there an XSS risk? Does React escape this automatically?
+- Q4: full_flow_test.rb:276-289 — Тест DELETE idempotency использует `headers: { "X-Api-Key" => "test_rooms_api_key" }`. Api::RoomsController#destroy (app/controllers/api/rooms_controller.rb:120-134) проверяет API key через `ActiveSupport::SecurityUtils.secure_compare`. Но тест НЕ проверяет что происходит при НЕПРАВИЛЬНОМ ключе. Есть ли тест для случая unauthorized DELETE? Что вернёт endpoint: 401 или 403?
 
-- Q6: room.js:187 — We register `turbo:before-render` event listener to call `cleanupPreviousRoot`. If `cleanupPreviousRoot()` throws an error (e.g., unmount fails), will Turbo navigation be blocked? Will the error propagate to Turbo's event handler?
+#### Production Readiness & Environment
 
-### RoomApp.jsx
+- Q5: full_flow_test.rb:18-22 — Setup устанавливает ENV переменные для LiveKit. Dockerfile (Dockerfile:8) использует Ruby 3.2.10. Gemfile (Gemfile:25) требует `livekit-server-sdk ~> 0.9`. SDK reference (sdk_reference.md:12) указывает минимум Ruby >= 2.6.0. Но Dockerfile.dev (Dockerfile.dev:1) использует `ruby:3.2.10-slim`. Совпадает ли версия Ruby между dev и production? Если в dev 3.2.10, а в production 3.2.9 — может ли это вызвать несовместимость?
 
-- Q7: RoomApp.jsx:32-40 — We call `fetch(tokenUrl, ...)` with a 30-second timeout. If the Rails server returns HTTP 500 with a large HTML error page (not JSON), will `response.json()` at line 63 hang or fail fast? Is there a timeout for JSON parsing itself?
+- Q6: full_flow_test.rb:107 — Тест проверяет `response.media_type` перед JSON.parse. RoomsController#show (app/controllers/rooms_controller.rb:58-73) валидирует и strip'ит `ENV["LIVEKIT_WS_URL"]`. Но что происходит если в production ENV переменная установлена но пустая строка (`LIVEKIT_WS_URL=""`)? Метод `&.strip` вернёт `""`, проверка `.present?` вернёт false, raise LivekitService::Error. Но тест использует `ENV["LIVEKIT_WS_URL"] = "wss://test.livekit.cloud"` (непустая строка). Есть ли тест для случая `ENV["LIVEKIT_WS_URL"] = "   "` (только пробелы)?
 
-- Q8: RoomApp.jsx:46-61 — We parse error response JSON with `await response.json()`. If JSON parsing fails (malformed response), we catch the error and try `response.text()`. But we already consumed the response body in the first `.json()` call. Can we read the body twice? Will `.text()` return empty string or throw?
+- Q7: Dockerfile:34 — Production использует Node.js 20.18.1 установленный через node-build. package.json (package.json:11) требует `esbuild ^0.19.0`. Но Dockerfile.dev (Dockerfile.dev:13-15) устанавливает Node через `setup_20.x` (текущая 20.x версия). Если в dev установится Node 20.20.0, а в production 20.18.1 — может ли это вызвать различия в поведении esbuild? Есть ли гарантия что esbuild 0.19 совместим с обеими версиями Node?
 
-- Q9: RoomApp.jsx:75-76 — We catch all errors and extract `err?.message`. If `err` is a string (e.g., thrown as `throw "some error"`), what will `err?.message` return? Will it be undefined, causing "Failed to connect to room" to be shown?
+- Q8: full_flow_test.rb:45 — Teardown использует `ensure` блок для очистки Rack::Attack cache. config/initializers/rack_attack.rb:26 создаёт отдельный MemoryStore для каждого test worker'а с namespace `"rack_attack_test_worker_#{worker_id}"`. Но в production (rack_attack.rb:109-120) используется RedisCacheStore с отдельной БД (DB 1). Если в production Redis недоступен при старте, Rack::Attack.cache.store.clear вызовет exception? Или error_handler (rack_attack.rb:115-119) перехватит?
 
-- Q10: RoomApp.jsx:89 — We extract error message as `err?.message || String(err) || 'An error occurred during the call'`. If SDK throws a non-Error object (e.g., `{ code: 123 }`), will `String(err)` produce useful output or `[object Object]`?
+#### Database & Performance
 
-- Q11: RoomApp.jsx:179 — We render `VideoRoom` only if `status === 'connected' || status === 'reconnecting'`. But we also check `&& token`. If token somehow becomes null during reconnecting state (race condition), will we render nothing (blank screen)?
+- Q9: schema.rb:24 — Есть индекс `index_rooms_on_room_name` (unique). Api::RoomsController#token (app/controllers/api/rooms_controller.rb:39) делает `Room.lock.find_by(room_name: params[:room_name])`. Это SELECT ... FOR UPDATE WHERE room_name = ?. Postgres использует индекс для WHERE или делает full table scan? Если индекс НЕ используется для lock — каждый токен запрос будет lock'ать всю таблицу.
 
-### GuestJoinForm.jsx
+- Q10: full_flow_test.rb:233 — Тест создаёт stale_room и устанавливает `created_at: 15.minutes.ago` через `update_column`. RoomCleanupJob (app/jobs/room_cleanup_job.rb:38) фильтрует `where("created_at < ?", STALE_THRESHOLD.ago)`. Есть ли индекс на `created_at`? schema.rb (db/schema.rb) показывает только индекс на `room_name`. Если таблица содержит 10000 ended rooms — каждый запуск job сделает full table scan?
 
-- Q12: GuestJoinForm.jsx:23 — Regex allows Cyrillic (`а-яА-ЯёЁ`). Does this match the backend validation in `api/rooms_controller.rb:15`? The controller uses `\p{L}` which includes ALL Unicode letters. Could an attacker send Zalgo text or other Unicode exploits that pass client validation but break server-side?
+- Q11: full_flow_test.rb:247 — Mock возвращает `OpenStruct.new(rooms: [])` (пустой массив). RoomCleanupJob:56-57 вызывает `livekit_rooms.map(&:name)`. Но SDK reference (sdk_reference.md:131-132) показывает что `list_rooms` возвращает Twirp response с `.data.rooms` (не просто `.rooms`). LivekitService#list_rooms (app/services/livekit_service.rb:131-132) вызывает `unwrap!(response).rooms`. Если LiveKit вернёт `response.data = nil` (вместо пустого массива) — что произойдёт? unwrap! вернёт nil, `.rooms` вызовет NoMethodError?
 
-- Q13: GuestJoinForm.jsx:46 — We call `await onJoin(trimmedName)`. If `onJoin` throws an error (rejected promise), will the `catch` block at line 47 execute? The comment says "Error handling is managed by RoomApp". But if RoomApp's handler fails silently, will the form stay in "submitting" state forever?
+#### Error Handling
 
-- Q14: GuestJoinForm.jsx:54 — We always call `setIsSubmitting(false)` in finally block. The comment says "React 18+ will warn if setState is called on unmounted component". If component unmounts during `onJoin` (e.g., user closes tab), will this cause a memory leak or just a warning?
+- Q12: full_flow_test.rb:66-77 — Hybrid mock подменяет `create_room` но оставляет `generate_token` реальным. LivekitService#generate_token (app/services/livekit_service.rb:101-114) НЕ вызывает внешние API — только генерирует JWT локально. Но что если `@api_secret` в тесте короче 32 байт? JWT библиотека (HS256) требует минимум 256 бит (32 байта) для HMAC. Тест использует `"test_api_secret_that_is_long_enough_for_jwt"` (43 символа). Если production ENV["LIVEKIT_API_SECRET"] = "short" (5 символов) — что произойдёт: JWT библиотека raise exception или создаст слабый токен?
 
-- Q15: GuestJoinForm.jsx:86 — Input has `maxLength={30}` attribute. This prevents typing beyond 30 chars. But what if user pastes 100 characters? Will the browser truncate, or will the paste succeed and trigger validation error?
+- Q13: full_flow_test.rb:32 — Тест использует `begin...ensure` для teardown и проверяет три варианта ENV restore: nil (delete), "" (пустая строка), value (restore). LivekitService#initialize (app/services/livekit_service.rb:44-46) использует `ENV.fetch` который raise KeyError если ключ отсутствует. Но что если между тестами ENV["LIVEKIT_API_KEY"] установлена в nil? `ENV.delete("LIVEKIT_API_KEY")` удалит ключ, следующий тест вызовет `LivekitService.instance` и получит KeyError. Есть ли guard для этого case?
 
-### VideoRoom.jsx
+- Q14: RoomCleanupJob (app/jobs/room_cleanup_job.rb:77-81) использует Redis SET NX EX для distributed lock. Но acquire_lock (room_cleanup_job.rb:73-82) возвращает `true` в test environment (line 74). Это значит в parallel тестах ДВА worker'а могут одновременно запустить RoomCleanupJob.perform_now без блокировки. Если оба worker'а обрабатывают одну и ту же stale room — Room#end! (app/models/room.rb:24-40) использует `update_all` с WHERE condition. Это атомарно, но оба worker'а вызовут end! дважды. Логирование (room_cleanup_job.rb:50) произойдёт дважды для одной room. Это ожидаемое поведение для тестов?
 
-- Q16: VideoRoom.jsx:16-24 — We reset `connectionTimeout` when participants load. If participants array is `null` (not undefined, not empty array), will the condition `participants && participants.length > 0` pass? Can LiveKit SDK return null instead of empty array?
+- Q15: full_flow_test.rb:306-307 — Тест ожидает что после DB save failure LiveKit room будет удалена (compensation). Mock ожидает `delete_room` вызов. Но RoomsController#create (app/controllers/rooms_controller.rb:31-35) оборачивает compensation в rescue блок который ловит `LivekitService::Error, ::Faraday::Error`. Если delete_room выбросит ДРУГУЮ exception (например StandardError или Timeout::Error) — exception пробросится наружу и тест упадёт. Достаточно ли этого rescue для production? Или нужен fallback на StandardError?
 
-- Q17: VideoRoom.jsx:26-32 — We set 10-second timeout for connection. If the timeout fires and sets `connectionTimeout=true`, then participants load 1ms later, will the error UI still show briefly? Is there a race condition between timeout callback and `useEffect` dependency update?
+### Cross-file (Integration между компонентами)
 
-- Q18: VideoRoom.jsx:98 — We pass `onReconnected` to `onConnected` prop of `LiveKitRoom`. According to SDK docs, is `onConnected` fired ONLY on initial connection, or also on REconnection? If only initial, will our reconnection state machine break?
+- Q16: Api::RoomsController (app/controllers/api/rooms_controller.rb:4) наследует ApplicationController. ApplicationController (app/controllers/application_controller.rb:3) устанавливает `allow_browser versions: :modern`. Но Api::RoomsController:6-7 переопределяет на `allow_browser versions: :all`. routes.rb (config/routes.rb:12-16) определяет API namespace с `only: [:destroy]` и member action `:token`. Означает ли это что POST /api/rooms/:room_name/token доступен для старых браузеров (IE11)? Или Rails routing требует чтобы controller был в API namespace для применения `versions: :all`?
 
-- Q19: VideoRoom.jsx:109 — We pass `onDisconnected` prop to `CustomControlBar`. If `CustomControlBar` calls it during disconnect timeout, and then LiveKit SDK also fires `onDisconnected` callback, will `handleDisconnected` be called twice? Is it idempotent?
+- Q17: ApplicationController (app/controllers/application_controller.rb:8-16) устанавливает SameSite=Strict для session cookies. Api::RoomsController (app/controllers/api/rooms_controller.rb:9) использует `protect_from_forgery with: :null_session` (отключает CSRF для JSON API). Но комментарий в ApplicationController:6-7 говорит "This prevents CSRF attacks on JSON API endpoints". Если клиент делает fetch() с credentials: 'include' из другого домена (cross-origin) — SameSite=Strict заблокирует cookie. Но API endpoint НЕ требует cookie (null_session). Означает ли это что SameSite=Strict защищает только HTML endpoints (RoomsController) а не API endpoints?
 
-- Q20: VideoRoom.jsx:76-83 — We render `GridLayout` with `safeParticipants.map()`. If a participant disconnects mid-render (React 18 concurrent mode), could we get a stale participant object that causes `ParticipantTile` to crash? Does LiveKit SDK guarantee participant objects remain valid until render completes?
+- Q18: rooms/show.html.erb (app/views/rooms/show.html.erb:6) устанавливает `<meta name="turbo-visit-control" content="reload">`. room.js (app/javascript/entrypoints/room.js:175-180) комментарий говорит что Turbo NEVER fires events потому что всегда full page reload. Но что если пользователь нажмёт browser back button из другой страницы НАЗАД на /rooms/:room_name? Turbo cache может восстановить DOM с `data-initialized="true"` но без React root. room.js:103-105 проверяет `currentRoot !== null` чтобы предотвратить blank screen. Но если currentRoot === null (после cleanup) а container.dataset.initialized === 'true' — код пропустит инициализацию и вернёт blank screen. Правильна ли логика на line 103?
 
-### CustomControlBar.jsx
+### Production Deployment Path
 
-- Q21: CustomControlBar.jsx:20-25 — We use `Promise.race` with 5-second timeout for `room.disconnect()`. If the disconnect times out, we catch the error and call `onDisconnected()`. But does the LiveKit SDK room object remain in a valid state, or is it now corrupted? Can the user join another room after this timeout?
+- Q19: Dockerfile (Dockerfile:61) запускает `SECRET_KEY_BASE_DUMMY=1 ./bin/rails assets:precompile` для production. package.json (package.json:5) определяет build script с `--minify --format=iife --outdir=app/assets/builds`. Но RoomsController#show (app/controllers/rooms_controller.rb:48-53) проверяет наличие precompiled asset через `Rails.application.assets&.find_asset("room")` ИЛИ `Dir.glob(Rails.root.join("public", "assets", "room-*.js"))`. В production режиме (config.assets.compile=false) Rails.application.assets будет nil. Значит проверка полагается только на Dir.glob. Но что если assets:precompile создал файл `room-abc123.js` в `app/assets/builds/` а НЕ скопировал в `public/assets/`? Sprockets копирует в public при precompile? Или нужен дополнительный шаг?
 
-- Q22: CustomControlBar.jsx:8-9 — We use `useTrackToggle` hook with `source: Track.Source.Microphone` and `Track.Source.Camera`. Are these enum values defined in `livekit-client` package or `@livekit/components-react`? If we imported `Track` from the wrong package, will this cause runtime error?
+- Q20: Dockerfile (Dockerfile:46) устанавливает npm packages через `npm ci` с package-lock.json. Но Dockerfile.dev (Dockerfile.dev:23) использует `npm install` БЕЗ --frozen-lockfile. Если разработчик добавит новый пакет через `npm install livekit-client@^2.5.0` в dev — package-lock.json обновится до 2.5.x. Затем production build через `npm ci` установит 2.5.x. Но если в Gemfile есть ограничение на версию SDK — несоответствие версий между Ruby SDK (livekit-server-sdk 0.9) и JS SDK (livekit-client 2.5) может вызвать протокольную несовместимость. Есть ли CI проверка совместимости версий?
 
-- Q23: CustomControlBar.jsx:31-33 — We call `onDisconnected()` if timeout occurs. But `onDisconnected` is marked as optional in prop types (no validation). If parent component forgets to pass it, will we get `TypeError: onDisconnected is not a function`?
+- Q21: rack_attack.rb (config/initializers/rack_attack.rb:108) использует regex `sub(%r{(/\d+)?$}, "/1")` для замены DB номера на `/1`. Если `ENV["REDIS_URL"] = "redis://host:6379"` (БЕЗ trailing slash) — regex заменит на `redis://host:6379/1`. Но если `ENV["REDIS_URL"] = "redis://host:6379/"` (С trailing slash) — regex заменит `/` на `/1` → `redis://host:6379/1`. Оба варианта корректны. Но что если `ENV["REDIS_URL"] = "redis://host:6379/0/"` (DB 0 с trailing slash)? Regex заменит `/0/` на `/1` → `redis://host:6379/1/` (ДВОЙНОЙ slash). Redis client распарсит как `redis://host:6379/1/` или выбросит URI parse error?
 
-- Q24: CustomControlBar.jsx:13 — We check `if (isLeaving) return;` to prevent double-click. But we set `isLeaving=true` AFTER the check. If two clicks happen within 1ms (before `setIsLeaving` applies), will both calls pass the guard?
-
-- Q25: CustomControlBar.jsx:50-68 — We show different icons for muted/unmuted state. If `micEnabled` is undefined (not true/false), which icon will be shown? Will we render the "muted" icon (falsy check) or crash?
-
-### ErrorDisplay.jsx
-
-- Q26: ErrorDisplay.jsx:23 — We render `{message}` directly in JSX. If `message` contains HTML tags (e.g., from backend error `<script>alert(1)</script>`), will React escape it automatically, or is there an XSS risk?
-
-- Q27: ErrorDisplay.jsx:25 — We call `onRetry()` when button is clicked. If parent component doesn't pass `onRetry` (optional prop), will we get `TypeError: onRetry is not a function`? Should we add a null check?
-
-### ErrorBoundary.jsx
-
-- Q28: ErrorBoundary.jsx:19-21 — We call `window.location.reload()` on error. This will lose all client state (form data, navigation history). Is this acceptable UX? Should we try to recover the error first (e.g., unmount/remount component tree)?
-
-- Q29: ErrorBoundary.jsx:52-54 — We render `{this.state.error.toString()}` in a `<pre>` tag. If `error.toString()` returns a huge stack trace (10KB+), will this crash the browser or cause performance issues?
-
-### show.html.erb
-
-- Q30: show.html.erb:6 — We add `<meta name="turbo-visit-control" content="reload">` to disable Turbo for room page. This forces full page reload on navigation. Does this break browser back button UX? If user clicks back, will they lose position in previous page?
-
-- Q31: show.html.erb:19-21 — We pass `@room.room_name`, `@ws_url`, `@token_url` as data attributes. If any of these contain quotes or special HTML chars (e.g., room_name with `"`), will ERB escape them correctly? Could there be an attribute injection attack?
-
-- Q32: show.html.erb:24 — We use `defer: true` on JavaScript include tag. This means script executes AFTER DOMContentLoaded. But room.js registers event listener for `DOMContentLoaded` at line 177. Will the event have already fired by the time the script loads, causing initialization to never happen?
-
-### rooms_controller.rb
-
-- Q33: rooms_controller.rb:48-53 — We check if asset exists by calling `Rails.application.assets&.find_asset("room")` OR checking filesystem with `File.exist?` OR using `Dir.glob`. If all three checks fail in production (assets not precompiled), we raise `LivekitService::Error`. But this exception is caught at line 74 and rendered as 503 Service Unavailable. Should this be 500 Internal Server Error instead, since it's a deployment issue, not LiveKit downtime?
-
-- Q34: rooms_controller.rb:58 — We call `ENV["LIVEKIT_WS_URL"]&.strip`. If the ENV var contains tab characters or newlines (malformed .env file), will `.strip` remove them? Or does it only remove leading/trailing spaces?
-
-- Q35: rooms_controller.rb:66-69 — We validate WS URL format with `URI.parse`. If the URL is `ws://localhost:7880` (valid WebSocket URL), will `uri.is_a?(URI::WS)` return true? Or do we need the explicit `@ws_url.start_with?` check because `URI.parse` doesn't recognize ws:// scheme?
-
-- Q36: rooms_controller.rb:76-81 — We render an error HTML using `helpers.content_tag`. This renders inline HTML without a layout. But at line 81, we pass `layout: true`. Will Rails render the layout twice (once for content_tag wrapper, once for layout param)?
-
-- Q37: rooms_controller.rb:15-16 — We call `LivekitService.instance.create_room(room_name, empty_timeout: 300)`. If LiveKit is down, this will raise an exception at line 17. We set `livekit_room_created = true` at line 16. But if an exception is raised at line 15 (inside create_room), will line 16 execute? Could `livekit_room_created` still be false when we expected it to be true?
-
-### api/rooms_controller.rb
-
-- Q38: api/rooms_controller.rb:46 — We call `livekit.create_room(room.room_name, empty_timeout: 300)` inside a transaction with SELECT FOR UPDATE lock. If this RPC call takes 5 seconds (timeout), will we hold the database row lock for the entire duration? Could this cause lock contention and block other token requests?
-
-- Q39: api/rooms_controller.rb:53-57 — We check `ENV["LIVEKIT_WS_URL"]` is present and return 503 if not. But in `rooms_controller.rb:58`, we ALSO strip whitespace with `.strip`. Should we add `.strip` here too for consistency?
-
-- Q40: api/rooms_controller.rb:64-84 — We rescue `LivekitService::Error` and `Faraday::Error` separately, then provide specific error messages based on error type. If LiveKit SDK raises a different exception (e.g., `StandardError` from timeout), will it bubble up as 500 Internal Server Error? Should we rescue StandardError as well?
-
-- Q41: api/rooms_controller.rb:119-132 — We compare API key using `ActiveSupport::SecurityUtils.secure_compare`. If `api_key` is nil (header not present), what will `api_key.to_s` return? Will secure_compare get an empty string, causing timing attack vulnerability?
-
-- Q42: api/rooms_controller.rb:98-101 — We call `room.end!` which returns false if room was already ended. If the method raises an exception (e.g., database error), will we skip the LiveKit cleanup at line 105? Should we rescue and clean up anyway?
-
-### Cross-file
-
-- Q43: RoomApp.jsx:32 + api/rooms_controller.rb:46 — RoomApp sends POST request with 30-second timeout. Api::RoomsController calls LiveKit with SELECT FOR UPDATE lock, which has 5-second timeout in LivekitService. If LiveKit times out after 5s, will the database transaction rollback, but the Rails response still take 30s to send? Could this cause client to show error after 30s even though Rails already failed at 5s?
-
-- Q44: room.js:4 + package.json:17 — We import `@livekit/components-styles` CSS. Package.json shows version `^1.0.0`. Is this compatible with `@livekit/components-react: ^2.0.0` (major version mismatch)? Could CSS styles be incompatible with React components?
-
-- Q45: CustomControlBar.jsx:4 + sdk_reference.md:159 — We import `Track` from `livekit-client`. SDK reference shows `Track.Source.Microphone` and `Track.Source.Camera`. Are these stable enum values, or could they change in livekit-client v2.x patch versions?
-
-- Q46: application_controller.rb:16 + api/rooms_controller.rb:9 — ApplicationController sets `same_site: :strict` on session cookies. Api::RoomsController uses `protect_from_forgery with: :null_session`. If a cross-origin request hits the token endpoint, will SameSite=Strict block the cookie, causing null_session to activate? Or does CORS need to be configured separately?
-
-- Q47: show.html.erb:22 + routes.rb:14 — View passes `data-token-url="<%= token_api_room_path(@room.room_name) %>"`. Routes define `post :token` as a member route. If room_name contains a slash (e.g., `room_abc/def`), will the URL be encoded correctly? Could this cause 404?
-
-### Production
-
-- Q48: Dockerfile:34 — Node.js version is `20.18.1`. Package.json requires `esbuild: ^0.19.0`. Is esbuild 0.19 compatible with Node 20.18.1? According to esbuild docs, what is the minimum Node version for 0.19.x?
-
-- Q49: Dockerfile:48 — We run `npm ci` with package-lock.json. If package-lock.json is out of sync with package.json (developer forgot to run `npm install` locally), will the build fail or silently install wrong versions?
-
-- Q50: Dockerfile:55 — We run `rm -rf app/assets/builds/*` before assets:precompile. If a developer manually placed a file in builds/ (e.g., vendor.js), will it be deleted? Should we warn about this in comments?
-
-- Q51: Dockerfile:61 — We precompile assets with `SECRET_KEY_BASE_DUMMY=1`. If esbuild build fails (syntax error in JSX), will the Docker build fail, or will it continue and create a broken image?
-
-- Q52: Gemfile:25 + Dockerfile:base — Gemfile specifies `livekit-server-sdk ~> 0.9`. Dockerfile base image uses Ruby 3.2.10. According to livekit-server-sdk docs (sdk_reference.md:12), minimum Ruby version is >= 2.6.0. Are there known compatibility issues with Ruby 3.2.x and this gem?
-
-- Q53: package.json:5 — Build script uses `--minify` flag. If minification fails (invalid syntax in output), will the build script exit with error code, or will it create broken JS files that cause runtime errors?
-
-- Q54: schema.rb:24 — Rooms table has unique index on `room_name`. If two requests try to create the same room_name simultaneously (race condition in RoomsController.create), will one fail with UniqueViolation? How does the error manifest to the user?
-
-- Q55: routes.rb:8 + show.html.erb:21 — Routes use `:room_name` as param. View passes room_name with special chars (e.g., underscores). If room_name contains URL-unsafe characters (e.g., `%`, `#`), will Rails routing handle this correctly, or could there be a path traversal vulnerability?
+- Q22: RoomCleanupJob (app/jobs/room_cleanup_job.rb:90-96) использует Lua script для atomic lock release. Sidekiq default queue adapter в Rails (config/application.rb) — `:async` (in-memory, не persisted). Но CLB-S01 требует Sidekiq с Redis. Если в production НЕ настроен `config.active_job.queue_adapter = :sidekiq` — job будет запускаться через AsyncAdapter (который НЕ поддерживает Redis locks). acquire_lock вернёт true (потому что Redis доступен), но job execution будет в memory thread pool. При restart сервера — все in-flight jobs потеряются. Есть ли проверка в initializer что queue_adapter === :sidekiq в production?
 
 ---
 
 ## Summary
 
-**Total questions:** 55
+**Total questions:** 22
 
-**Focus areas (review_v2 — bug hunting):**
-- **Security:** Q5, Q12, Q26, Q31, Q41, Q46, Q47, Q55 (XSS, Unicode exploits, timing attacks, CSRF, attribute injection)
-- **SDK correctness:** Q16, Q18, Q20, Q22, Q45 (LiveKit API usage, return types, enum stability)
-- **Error handling:** Q6, Q7, Q8, Q9, Q10, Q13, Q23, Q27, Q40, Q42 (uncaught exceptions, missing null checks, error propagation)
-- **Production readiness:** Q33, Q34, Q35, Q48, Q49, Q51, Q52, Q53, Q54 (deployment failures, ENV validation, build errors, database constraints)
-- **Race conditions:** Q3, Q11, Q17, Q19, Q24, Q38, Q43 (state management, double-click, timeout races, DB locks)
-- **Memory leaks:** Q2, Q4, Q14, Q21 (React cleanup, component unmount, SDK state corruption)
-- **UX edge cases:** Q15, Q25, Q28, Q30, Q32, Q36 (browser behavior, error recovery, navigation)
+**Categories:**
+- Security & SDK Correctness: 4 questions (Q1-Q4)
+- Production Readiness & Environment: 4 questions (Q5-Q8)
+- Database & Performance: 3 questions (Q9-Q11)
+- Error Handling: 4 questions (Q12-Q15)
+- Cross-file Integration: 3 questions (Q16-Q18)
+- Production Deployment Path: 4 questions (Q19-Q22)
 
-All questions target concrete lines of code and require verification of actual behavior, not abstract design discussion.
+**Key risks identified for verification:**
+1. SDK mock может не верифицировать именованные параметры корректно (Q1, Q2)
+2. Unicode в LiveKit JWT может вызвать encoding errors (Q3)
+3. Версии Ruby/Node между dev и production могут различаться (Q5, Q7)
+4. Отсутствие индексов на `created_at` для cleanup job (Q10)
+5. Weak JWT secret не проверяется (Q12)
+6. Race conditions в parallel тестах для cleanup job (Q14)
+7. Assets precompile path может быть некорректным для production (Q19)
+8. Queue adapter может быть async вместо sidekiq (Q22)
