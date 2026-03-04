@@ -18,6 +18,12 @@ Sidekiq.configure_server do |config|
         "class" => "RoomCleanupJob",
         "queue" => "default",
         "description" => "Sync LiveKit room state with DB"
+      },
+      "send_reminder" => {
+        "cron" => "* * * * *", # Every minute
+        "class" => "SendReminderJob",
+        "queue" => "default",
+        "description" => "Send Telegram reminders 10 min before scheduled calls"
       }
     }
 

@@ -9,31 +9,11 @@ class RateLimitingTest < ActionDispatch::IntegrationTest
   setup do
     # Clear rack-attack cache before each test to prevent test pollution
     Rack::Attack.cache.store.clear if Rack::Attack.cache.store.respond_to?(:clear)
-
-    # Set up LiveKit env vars for tests
-    @original_env = {
-      "LIVEKIT_URL" => ENV["LIVEKIT_URL"],
-      "LIVEKIT_API_KEY" => ENV["LIVEKIT_API_KEY"],
-      "LIVEKIT_API_SECRET" => ENV["LIVEKIT_API_SECRET"],
-      "LIVEKIT_WS_URL" => ENV["LIVEKIT_WS_URL"],
-      "ROOMS_API_KEY" => ENV["ROOMS_API_KEY"]
-    }
-
-    ENV["LIVEKIT_URL"] = "https://test.livekit.cloud"
-    ENV["LIVEKIT_API_KEY"] = "test_api_key"
-    ENV["LIVEKIT_API_SECRET"] = "test_api_secret_that_is_long_enough_for_jwt"
-    ENV["LIVEKIT_WS_URL"] = "wss://test.livekit.cloud"
-    ENV["ROOMS_API_KEY"] = "test_rooms_api_key"
+    setup_livekit_env("ROOMS_API_KEY" => "test_rooms_api_key")
   end
 
   teardown do
-    @original_env.each do |key, value|
-      if value.nil?
-        ENV.delete(key)
-      else
-        ENV[key] = value
-      end
-    end
+    teardown_livekit_env
   end
 
   test "POST /rooms is throttled at 6th request" do
@@ -102,12 +82,12 @@ class RateLimitingTest < ActionDispatch::IntegrationTest
     LivekitService.stub :instance, mock_livekit do
       # First 5 DELETE requests should succeed (or fail for other reasons, but not 429)
       5.times do |i|
-        delete api_room_path(rooms[i].room_name), headers: { "X-Api-Key" => "test_rooms_api_key" }, as: :json
+        delete api_room_path(rooms[i].room_name), as: :json
         assert_not_equal 429, response.status, "Request #{i+1} should not be throttled (got #{response.status})"
       end
 
       # 6th DELETE request should be throttled
-      delete api_room_path(rooms[5].room_name), headers: { "X-Api-Key" => "test_rooms_api_key" }, as: :json
+      delete api_room_path(rooms[5].room_name), as: :json
       assert_response :too_many_requests
       assert_equal 429, response.status
     end
@@ -185,7 +165,7 @@ class RateLimitingTest < ActionDispatch::IntegrationTest
           room_name: "room_endpoint_test_#{i}_#{SecureRandom.hex(8)}",
           status: "active"
         )
-        delete api_room_path(room_to_delete.room_name), headers: { "X-Api-Key" => "test_rooms_api_key" }, as: :json
+        delete api_room_path(room_to_delete.room_name), as: :json
       end
 
       # Verify that each endpoint is throttled independently
@@ -203,7 +183,7 @@ class RateLimitingTest < ActionDispatch::IntegrationTest
         room_name: "room_endpoint_test_final_#{SecureRandom.hex(8)}",
         status: "active"
       )
-      delete api_room_path(room_to_delete.room_name), headers: { "X-Api-Key" => "test_rooms_api_key" }, as: :json
+      delete api_room_path(room_to_delete.room_name), as: :json
       assert_response :too_many_requests
     end
   end

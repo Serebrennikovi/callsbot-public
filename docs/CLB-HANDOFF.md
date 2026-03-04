@@ -4,7 +4,7 @@
 **Статус:** Setup
 **Архитектура:** см. [CLB-architecture.md](CLB-architecture.md)
 **История:** см. [CLB-CHANGELOG.md](CLB-CHANGELOG.md)
-**Последнее обновление:** 2026-03-04 — CLB-T035 DONE ✅ (deploy.sh создан на сервере, syntax OK)
+**Последнее обновление:** 2026-03-04 — CLB-T019 DONE ✅ (Интеграционные тесты S02: 15 AC, 3 code review passes, найдены M3 production bug + 3 LOW)
 
 ---
 
@@ -67,6 +67,9 @@
 
 | Задача | Описание | Дата |
 |--------|----------|------|
+| CLB-T019 | Интеграционные тесты S02: telegram_bot, host_token, rate_limiting, full_flow — 15 AC, 3 code review passes | 2026-03-04 |
+| CLB-T017 | SendReminderJob: FOR UPDATE SKIP LOCKED, напоминания за 10 мин, sidekiq-cron каждую минуту, 7 тестов | 2026-03-04 |
+| CLB-T016 | /schedule flow: state machine (Redis), NLP (ParseScheduleService), confirm/edit/cancel, GETDEL race fix, HTML escape, 26 тестов | 2026-03-04 |
 | CLB-T035 | deploy.sh: validate → git pull → build → restart → migrations (rollback) → cleanup | 2026-03-04 |
 | CLB-T034 | E2E prod: /health 200, порт 3001 только localhost, все контейнеры healthy | 2026-03-04 |
 | CLB-T033 | Docker build + up: app, sidekiq, postgres, redis — standalone docker-compose.prod.yml | 2026-03-04 |
@@ -133,10 +136,10 @@
 | ~~[CLB-T013](3.%20tasks/Done/S02/CLB-T013_s02_telegram_bot_service_done.md)~~ | ~~TelegramBotService — отправка сообщений, inline-кнопки~~ | S | T011, T014 | ✅ 2026-03-04 |
 | ~~[CLB-T014](3.%20tasks/Done/S02/CLB-T014_s02_calendar_link_service_done.md)~~ | ~~CalendarLinkService + ParseScheduleService (NLP через GPT-4o-mini)~~ | M | T011 | ✅ 2026-03-04 |
 | ~~[CLB-T015](3.%20tasks/Done/S02/CLB-T015_s02_telegram_command_handler_done.md)~~ | ~~TelegramCommandHandler — /start, /help, /call, /mycalls, toggle_ai~~ | L | T002, T011–T014 | ✅ 2026-03-04 |
-| [CLB-T016](3.%20tasks/S02/CLB-T016_s02_schedule_flow.md) | /schedule flow — state machine + NLP + подтверждение + правки | L | T015 | `draft` |
-| [CLB-T017](3.%20tasks/S02/CLB-T017_s02_send_reminder_job.md) | SendReminderJob — напоминания за 10 мин (sidekiq-cron, SKIP LOCKED) | M | T011, T013 (мягко: T016) | `draft` |
-| [CLB-T018](3.%20tasks/S02/CLB-T018_s02_host_token_end_for_everyone.md) | Host Token + End for Everyone (API + frontend) | M | T004, T007, T011 | `draft` |
-| [CLB-T019](3.%20tasks/S02/CLB-T019_s02_integration_tests.md) | Интеграционные тесты S02 (все flow) | M | T011–T018 | `draft` |
+| ~~[CLB-T016](3.%20tasks/Done/S02/CLB-T016_s02_schedule_flow_done.md)~~ | ~~/schedule flow — state machine + NLP + подтверждение + правки~~ | L | T015 | ✅ 2026-03-04 |
+| ~~[CLB-T017](3.%20tasks/Done/S02/CLB-T017_s02_send_reminder_job_done.md)~~ | ~~SendReminderJob — напоминания за 10 мин (sidekiq-cron, SKIP LOCKED)~~ | M | T011, T013 (мягко: T016) | ✅ 2026-03-04 |
+| ~~[CLB-T018](3.%20tasks/Done/S02/CLB-T018_s02_host_token_end_for_everyone_done.md)~~ | ~~Host Token + End for Everyone (API + frontend)~~ | M | T004, T007, T011 | ✅ 2026-03-04 |
+| ~~[CLB-T019](3.%20tasks/Done/S02/CLB-T019_s02_integration_tests_done.md)~~ | ~~Интеграционные тесты S02 (все flow)~~ | M | T011–T018 | ✅ 2026-03-04 |
 
 ### CLB-S03: AI-агент в звонке (P1)
 

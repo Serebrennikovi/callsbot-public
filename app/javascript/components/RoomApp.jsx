@@ -3,15 +3,16 @@ import GuestJoinForm from './GuestJoinForm';
 import VideoRoom from './VideoRoom';
 import ErrorDisplay from './ErrorDisplay';
 
-export default function RoomApp({ roomName, wsUrl, tokenUrl }) {
+export default function RoomApp({ roomName, wsUrl, tokenUrl, hostSecret }) {
   // Use single state object for atomic updates (prevents race conditions between setState calls)
   const [roomState, setRoomState] = useState({
     status: 'idle', // idle | joining | connected | reconnecting | error | ended
     token: null,
     error: null,
+    isHost: false,
   });
 
-  const { status, token, error } = roomState;
+  const { status, token, error, isHost } = roomState;
 
   const handleJoin = async (name) => {
     // HIGH FIX: Guard against double-click creating duplicate tokens
@@ -34,7 +35,7 @@ export default function RoomApp({ roomName, wsUrl, tokenUrl }) {
           headers: {
             'Content-Type': 'application/json',
           },
-          body: JSON.stringify({ name }),
+          body: JSON.stringify({ name, host_secret: hostSecret }),
           signal: controller.signal,
         });
 
@@ -61,8 +62,8 @@ export default function RoomApp({ roomName, wsUrl, tokenUrl }) {
         }
 
         const data = await response.json();
-        // Atomic state update: set token and status together
-        setRoomState({ status: 'connected', token: data.token, error: null });
+        // Atomic state update: set token, isHost and status together
+        setRoomState({ status: 'connected', token: data.token, error: null, isHost: !!data.is_host });
       } catch (fetchErr) {
         clearTimeout(timeoutId);
         // Check if error is AbortError (timeout)
@@ -109,8 +110,8 @@ export default function RoomApp({ roomName, wsUrl, tokenUrl }) {
     return <GuestJoinForm onJoin={handleJoin} />;
   }
 
-  if (status === 'joining' || status === 'reconnecting') {
-    const message = status === 'joining' ? 'Connecting to room...' : 'Reconnecting...';
+  if (status === 'joining') {
+    const message = 'Connecting to room...';
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-900">
         <div className="text-center">
@@ -181,6 +182,9 @@ export default function RoomApp({ roomName, wsUrl, tokenUrl }) {
       <VideoRoom
         wsUrl={wsUrl}
         token={token}
+        roomName={roomName}
+        isHost={isHost}
+        hostSecret={hostSecret}
         onDisconnected={handleDisconnected}
         onError={handleError}
         onReconnecting={handleReconnecting}

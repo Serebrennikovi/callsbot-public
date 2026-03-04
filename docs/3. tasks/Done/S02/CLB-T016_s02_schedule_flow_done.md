@@ -2,7 +2,7 @@
 
 **ID:** CLB-T016
 **Спецификация:** docs/2. specifications/CLB-S02_telegram_bot.md
-**Статус:** draft
+**Статус:** done
 **Приоритет:** P0
 **Размер:** L
 **Зависит от:** CLB-T015

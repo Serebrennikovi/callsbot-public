@@ -85,7 +85,7 @@ function ParticipantGrid() {
   );
 }
 
-export default function VideoRoom({ wsUrl, token, onDisconnected, onError, onReconnecting, onReconnected }) {
+export default function VideoRoom({ wsUrl, token, roomName, isHost, hostSecret, onDisconnected, onError, onReconnecting, onReconnected }) {
   return (
     <div className="h-screen w-screen flex flex-col bg-gray-900">
       <LiveKitRoom
@@ -106,7 +106,12 @@ export default function VideoRoom({ wsUrl, token, onDisconnected, onError, onRec
         <ParticipantGrid />
 
         {/* Control Bar */}
-        <CustomControlBar onDisconnected={onDisconnected} />
+        <CustomControlBar
+          roomName={roomName}
+          isHost={isHost}
+          hostSecret={hostSecret}
+          onDisconnected={onDisconnected}
+        />
       </LiveKitRoom>
     </div>
   );

@@ -3,11 +3,13 @@ import { useRoomContext } from '@livekit/components-react';
 import { useTrackToggle } from '@livekit/components-react';
 import { Track } from 'livekit-client';
 
-export default function CustomControlBar({ onDisconnected }) {
+export default function CustomControlBar({ roomName, isHost, hostSecret, onDisconnected }) {
   const room = useRoomContext();
   const { enabled: micEnabled, toggle: toggleMic } = useTrackToggle({ source: Track.Source.Microphone });
   const { enabled: cameraEnabled, toggle: toggleCamera } = useTrackToggle({ source: Track.Source.Camera });
   const [isLeaving, setIsLeaving] = React.useState(false);
+  const [isEnding, setIsEnding] = React.useState(false);
+  const [endError, setEndError] = React.useState(null);
 
   const handleLeave = async () => {
     if (isLeaving) return; // Prevent double-click
@@ -31,6 +33,47 @@ export default function CustomControlBar({ onDisconnected }) {
       if (onDisconnected) {
         onDisconnected();
       }
+    }
+  };
+
+  const handleEndForEveryone = async () => {
+    if (isEnding) return;
+    setIsEnding(true);
+    setEndError(null);
+
+    try {
+      const response = await fetch(`/api/rooms/${roomName}`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ host_secret: hostSecret }),
+      });
+
+      if (!response.ok) {
+        let errorMessage = `Failed to end room (${response.status})`;
+        try {
+          const data = await response.json();
+          if (data.error) errorMessage = data.error;
+        } catch {}
+        console.error('[CustomControlBar] Error ending room for everyone:', errorMessage);
+        setEndError(errorMessage);
+        setIsEnding(false);
+        return;
+      }
+    } catch (error) {
+      console.error('[CustomControlBar] Network error ending room for everyone:', error);
+      setEndError('Network error. Please try again.');
+      setIsEnding(false);
+      return;
+    }
+
+    // Disconnect locally only after successful server response
+    try {
+      await Promise.race([
+        room.disconnect(),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('Disconnect timeout')), 5000))
+      ]);
+    } catch {
+      if (onDisconnected) onDisconnected();
     }
   };
 
@@ -128,6 +171,36 @@ export default function CustomControlBar({ onDisconnected }) {
             </>
           )}
         </button>
+
+        {/* End for Everyone — host only */}
+        {isHost && endError && (
+          <span className="text-red-400 text-sm">{endError}</span>
+        )}
+        {isHost && (
+          <button
+            onClick={handleEndForEveryone}
+            disabled={isEnding}
+            className="flex items-center justify-center px-6 h-14 bg-orange-600 hover:bg-orange-700 disabled:bg-orange-800 disabled:cursor-not-allowed text-white font-medium rounded-full transition-all duration-200"
+            title="End call for everyone"
+          >
+            {isEnding ? (
+              <>
+                <svg className="animate-spin w-5 h-5 mr-2" fill="none" viewBox="0 0 24 24">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"/>
+                </svg>
+                Ending...
+              </>
+            ) : (
+              <>
+                <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12"/>
+                </svg>
+                End for Everyone
+              </>
+            )}
+          </button>
+        )}
       </div>
     </div>
   );

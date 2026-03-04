@@ -116,6 +116,7 @@ function initRoom() {
   const roomName = container.dataset.roomName;
   const wsUrl = container.dataset.wsUrl;
   const tokenUrl = container.dataset.tokenUrl;
+  const hostSecret = new URLSearchParams(window.location.search).get('hs') || null;
 
   let root;
   try {
@@ -134,6 +135,7 @@ function initRoom() {
           roomName={roomName}
           wsUrl={wsUrl}
           tokenUrl={tokenUrl}
+          hostSecret={hostSecret}
         />
       </ErrorBoundary>
     );

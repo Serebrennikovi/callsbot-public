@@ -10,17 +10,26 @@ class Api::RoomsControllerTest < ActionDispatch::IntegrationTest
       "LIVEKIT_URL" => ENV["LIVEKIT_URL"],
       "LIVEKIT_API_KEY" => ENV["LIVEKIT_API_KEY"],
       "LIVEKIT_API_SECRET" => ENV["LIVEKIT_API_SECRET"],
-      "LIVEKIT_WS_URL" => ENV["LIVEKIT_WS_URL"],
-      "ROOMS_API_KEY" => ENV["ROOMS_API_KEY"]
+      "LIVEKIT_WS_URL" => ENV["LIVEKIT_WS_URL"]
     }
 
     ENV["LIVEKIT_URL"] = "https://test.livekit.cloud"
     ENV["LIVEKIT_API_KEY"] = "test_api_key"
     ENV["LIVEKIT_API_SECRET"] = "test_api_secret_that_is_long_enough_for_jwt"
     ENV["LIVEKIT_WS_URL"] = "wss://test.livekit.cloud"
-    ENV["ROOMS_API_KEY"] = "test_rooms_api_key_for_delete"
 
+    # S01 legacy room — no host, no auth required for destroy
     @room = Room.create!(room_name: "room_abc123", status: "active")
+
+    # S02 TG room — has host and host_secret, auth required for destroy
+    @host_user = User.create!(telegram_id: 999_999, name: "Host User", role: "member")
+    @host_room = Room.create!(
+      room_name: "room_host123",
+      status: "active",
+      host: @host_user,
+      host_secret: "correct_host_secret",
+      ai_enabled: true
+    )
   end
 
   teardown do
@@ -38,7 +47,7 @@ class Api::RoomsControllerTest < ActionDispatch::IntegrationTest
     mock_livekit = Minitest::Mock.new
     mock_room_data = OpenStruct.new(name: @room.room_name, sid: "RM_123")
     mock_livekit.expect :create_room, mock_room_data, [ @room.room_name ], empty_timeout: 300
-    mock_livekit.expect :generate_token, "mock.jwt.token", [ @room.room_name, String, "John Doe" ]
+    mock_livekit.expect :generate_token, "mock.jwt.token", [ @room.room_name, String, "John Doe" ], room_admin: false
 
     LivekitService.stub :instance, mock_livekit do
       post token_api_room_path(@room.room_name),
@@ -51,6 +60,8 @@ class Api::RoomsControllerTest < ActionDispatch::IntegrationTest
       assert_equal "mock.jwt.token", json["token"]
       assert_equal "wss://test.livekit.cloud", json["server_url"]
       assert json["identity"].start_with?("guest_")
+      assert_equal false, json["is_host"]
+      assert_equal true, json["ai_enabled"]
     end
     mock_livekit.verify
   end
@@ -123,7 +134,7 @@ class Api::RoomsControllerTest < ActionDispatch::IntegrationTest
     mock_livekit = Minitest::Mock.new
     mock_room_data = OpenStruct.new(name: @room.room_name, sid: "RM_123")
     mock_livekit.expect :create_room, mock_room_data, [ @room.room_name ], empty_timeout: 300
-    mock_livekit.expect :generate_token, "mock.jwt.token", [ @room.room_name, String, "Иван Петров" ]
+    mock_livekit.expect :generate_token, "mock.jwt.token", [ @room.room_name, String, "Иван Петров" ], room_admin: false
 
     LivekitService.stub :instance, mock_livekit do
       post token_api_room_path(@room.room_name),
@@ -139,7 +150,7 @@ class Api::RoomsControllerTest < ActionDispatch::IntegrationTest
     mock_livekit = Minitest::Mock.new
     mock_room_data = OpenStruct.new(name: @room.room_name, sid: "RM_123")
     mock_livekit.expect :create_room, mock_room_data, [ @room.room_name ], empty_timeout: 300
-    mock_livekit.expect :generate_token, "mock.jwt.token", [ @room.room_name, String, "User123" ]
+    mock_livekit.expect :generate_token, "mock.jwt.token", [ @room.room_name, String, "User123" ], room_admin: false
 
     LivekitService.stub :instance, mock_livekit do
       post token_api_room_path(@room.room_name),
@@ -175,7 +186,7 @@ class Api::RoomsControllerTest < ActionDispatch::IntegrationTest
     mock_livekit = Minitest::Mock.new
     mock_room_data = OpenStruct.new(name: @room.room_name, sid: "RM_123")
     mock_livekit.expect :create_room, mock_room_data, [ @room.room_name ], empty_timeout: 300
-    mock_livekit.expect :generate_token, "mock.jwt.token", [ @room.room_name, String, "John" ]
+    mock_livekit.expect :generate_token, "mock.jwt.token", [ @room.room_name, String, "John" ], room_admin: false
 
     LivekitService.stub :instance, mock_livekit do
       # No CSRF token in request - should still work
@@ -195,9 +206,7 @@ class Api::RoomsControllerTest < ActionDispatch::IntegrationTest
     mock_livekit.expect :delete_room, mock_delete_response, [ @room.room_name ]
 
     LivekitService.stub :instance, mock_livekit do
-      delete api_room_path(@room.room_name),
-             headers: { "X-Api-Key" => ENV["ROOMS_API_KEY"] },
-             as: :json
+      delete api_room_path(@room.room_name), as: :json
 
       assert_response :success
       json = JSON.parse(response.body)
@@ -211,9 +220,7 @@ class Api::RoomsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "destroy returns 404 for non-existent room" do
-    delete api_room_path("nonexistent_room"),
-           headers: { "X-Api-Key" => ENV["ROOMS_API_KEY"] },
-           as: :json
+    delete api_room_path("nonexistent_room"), as: :json
 
     assert_response :not_found
     json = JSON.parse(response.body)
@@ -227,9 +234,7 @@ class Api::RoomsControllerTest < ActionDispatch::IntegrationTest
     end
 
     LivekitService.stub :instance, mock_livekit do
-      delete api_room_path(@room.room_name),
-             headers: { "X-Api-Key" => ENV["ROOMS_API_KEY"] },
-             as: :json
+      delete api_room_path(@room.room_name), as: :json
 
       assert_response :success
       json = JSON.parse(response.body)
@@ -247,8 +252,7 @@ class Api::RoomsControllerTest < ActionDispatch::IntegrationTest
     mock_livekit.expect :delete_room, mock_delete_response, [ @room.room_name ]
 
     LivekitService.stub :instance, mock_livekit do
-      delete api_room_path(@room.room_name),
-             headers: { "Content-Type" => "application/json", "X-Api-Key" => ENV["ROOMS_API_KEY"] }
+      delete api_room_path(@room.room_name), headers: { "Content-Type" => "application/json" }
 
       assert_response :success
     end
@@ -260,9 +264,7 @@ class Api::RoomsControllerTest < ActionDispatch::IntegrationTest
     @room.update!(status: "ended", ended_at: original_ended_at)
 
     # No LiveKit mock needed - should return early without calling LiveKit
-    delete api_room_path(@room.room_name),
-           headers: { "X-Api-Key" => ENV["ROOMS_API_KEY"] },
-           as: :json
+    delete api_room_path(@room.room_name), as: :json
 
     assert_response :success
     json = JSON.parse(response.body)
@@ -274,46 +276,127 @@ class Api::RoomsControllerTest < ActionDispatch::IntegrationTest
     assert_in_delta original_ended_at.to_i, @room.ended_at.to_i, 1
   end
 
-  # API key authentication tests
-  test "destroy returns 401 without API key" do
-    delete api_room_path(@room.room_name), as: :json
+  test "destroy TG room is idempotent when already ended with correct host_secret" do
+    original_ended_at = 1.hour.ago
+    @host_room.update!(status: "ended", ended_at: original_ended_at)
 
-    assert_response :unauthorized
-    json = JSON.parse(response.body)
-    assert_equal "Unauthorized", json["error"]
-  end
-
-  test "destroy returns 401 with invalid API key" do
-    delete api_room_path(@room.room_name),
-           headers: { "X-Api-Key" => "wrong_key" },
+    # No LiveKit mock needed - auth passes, room.end! returns false → idempotent
+    delete api_room_path(@host_room.room_name),
+           params: { host_secret: "correct_host_secret" },
            as: :json
 
-    assert_response :unauthorized
+    assert_response :success
     json = JSON.parse(response.body)
-    assert_equal "Unauthorized", json["error"]
+    assert_equal "ended", json["status"]
+
+    @host_room.reload
+    assert_equal "ended", @host_room.status
+    assert_in_delta original_ended_at.to_i, @host_room.ended_at.to_i, 1
   end
 
-  test "destroy returns 503 when ROOMS_API_KEY not configured" do
-    ENV.delete("ROOMS_API_KEY")
-
-    delete api_room_path(@room.room_name),
-           headers: { "X-Api-Key" => "any_key" },
-           as: :json
-
-    assert_response :service_unavailable
-    json = JSON.parse(response.body)
-    assert_equal "Endpoint not available", json["error"]
-  end
-
-  test "destroy accepts API key via query parameter" do
+  # Host secret authentication tests (TG rooms with host_id)
+  test "destroy TG room succeeds with correct host_secret" do
     mock_livekit = Minitest::Mock.new
-    mock_delete_response = OpenStruct.new
-    mock_livekit.expect :delete_room, mock_delete_response, [ @room.room_name ]
+    mock_livekit.expect :delete_room, OpenStruct.new, [ @host_room.room_name ]
 
     LivekitService.stub :instance, mock_livekit do
-      delete "#{api_room_path(@room.room_name)}?api_key=#{ENV['ROOMS_API_KEY']}", as: :json
+      delete api_room_path(@host_room.room_name),
+             params: { host_secret: "correct_host_secret" },
+             as: :json
 
       assert_response :success
+      json = JSON.parse(response.body)
+      assert_equal "ended", json["status"]
+    end
+    mock_livekit.verify
+  end
+
+  test "destroy TG room returns 401 without host_secret" do
+    delete api_room_path(@host_room.room_name), as: :json
+
+    assert_response :unauthorized
+    json = JSON.parse(response.body)
+    assert_equal "Unauthorized", json["error"]
+  end
+
+  test "destroy TG room returns 401 with wrong host_secret" do
+    delete api_room_path(@host_room.room_name),
+           params: { host_secret: "wrong_secret" },
+           as: :json
+
+    assert_response :unauthorized
+    json = JSON.parse(response.body)
+    assert_equal "Unauthorized", json["error"]
+  end
+
+  test "destroy S01 legacy room (no host_id) succeeds without auth" do
+    mock_livekit = Minitest::Mock.new
+    mock_livekit.expect :delete_room, OpenStruct.new, [ @room.room_name ]
+
+    LivekitService.stub :instance, mock_livekit do
+      delete api_room_path(@room.room_name), as: :json
+
+      assert_response :success
+      json = JSON.parse(response.body)
+      assert_equal "ended", json["status"]
+    end
+    mock_livekit.verify
+  end
+
+  # Host token tests
+  test "token with correct host_secret returns is_host: true and roomAdmin identity" do
+    mock_livekit = Minitest::Mock.new
+    mock_room_data = OpenStruct.new(name: @host_room.room_name, sid: "RM_456")
+    mock_livekit.expect :create_room, mock_room_data, [ @host_room.room_name ], empty_timeout: 300
+    mock_livekit.expect :generate_token, "host.jwt.token", [ @host_room.room_name, String, "Host Name" ], room_admin: true
+
+    LivekitService.stub :instance, mock_livekit do
+      post token_api_room_path(@host_room.room_name),
+           params: { name: "Host Name", host_secret: "correct_host_secret" },
+           as: :json
+
+      assert_response :success
+      json = JSON.parse(response.body)
+      assert_equal true, json["is_host"]
+      assert json["identity"].start_with?("host_")
+      assert_equal true, json["ai_enabled"]
+    end
+    mock_livekit.verify
+  end
+
+  test "token with wrong host_secret returns is_host: false" do
+    mock_livekit = Minitest::Mock.new
+    mock_room_data = OpenStruct.new(name: @host_room.room_name, sid: "RM_456")
+    mock_livekit.expect :create_room, mock_room_data, [ @host_room.room_name ], empty_timeout: 300
+    mock_livekit.expect :generate_token, "guest.jwt.token", [ @host_room.room_name, String, "Guest" ], room_admin: false
+
+    LivekitService.stub :instance, mock_livekit do
+      post token_api_room_path(@host_room.room_name),
+           params: { name: "Guest", host_secret: "wrong_secret" },
+           as: :json
+
+      assert_response :success
+      json = JSON.parse(response.body)
+      assert_equal false, json["is_host"]
+      assert json["identity"].start_with?("guest_")
+    end
+    mock_livekit.verify
+  end
+
+  test "token without host_secret returns is_host: false" do
+    mock_livekit = Minitest::Mock.new
+    mock_room_data = OpenStruct.new(name: @room.room_name, sid: "RM_123")
+    mock_livekit.expect :create_room, mock_room_data, [ @room.room_name ], empty_timeout: 300
+    mock_livekit.expect :generate_token, "guest.jwt.token", [ @room.room_name, String, "Guest" ], room_admin: false
+
+    LivekitService.stub :instance, mock_livekit do
+      post token_api_room_path(@room.room_name),
+           params: { name: "Guest" },
+           as: :json
+
+      assert_response :success
+      json = JSON.parse(response.body)
+      assert_equal false, json["is_host"]
     end
     mock_livekit.verify
   end
@@ -324,7 +407,7 @@ class Api::RoomsControllerTest < ActionDispatch::IntegrationTest
     mock_livekit = Minitest::Mock.new
     mock_room_data = OpenStruct.new(name: @room.room_name, sid: "RM_123")
     mock_livekit.expect :create_room, mock_room_data, [ @room.room_name ], empty_timeout: 300
-    mock_livekit.expect :generate_token, "mock.jwt.token", [ @room.room_name, String, "John" ]
+    mock_livekit.expect :generate_token, "mock.jwt.token", [ @room.room_name, String, "John" ], room_admin: false
 
     LivekitService.stub :instance, mock_livekit do
       post token_api_room_path(@room.room_name),
@@ -354,7 +437,7 @@ class Api::RoomsControllerTest < ActionDispatch::IntegrationTest
     mock_livekit.define_singleton_method(:create_room) do |_room_name, empty_timeout:|
       mock_room_data
     end
-    mock_livekit.define_singleton_method(:generate_token) do |_room_name, _identity, _name|
+    mock_livekit.define_singleton_method(:generate_token) do |_room_name, _identity, _name, room_admin: false|
       "mock_jwt_token"
     end
 

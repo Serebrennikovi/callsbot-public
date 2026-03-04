@@ -986,6 +986,6 @@ end
 | [CLB-T014](../3.%20tasks/S02/CLB-T014_s02_calendar_link_service.md) | CalendarLinkService + ParseScheduleService (NLP) | draft |
 | [CLB-T015](../3.%20tasks/S02/CLB-T015_s02_telegram_command_handler.md) | TelegramCommandHandler — команды бота | draft |
 | [CLB-T016](../3.%20tasks/S02/CLB-T016_s02_schedule_flow.md) | /schedule flow — state machine + NLP | draft |
-| [CLB-T017](../3.%20tasks/S02/CLB-T017_s02_send_reminder_job.md) | SendReminderJob — напоминания за 10 мин | draft |
+| [CLB-T017](../3.%20tasks/Done/S02/CLB-T017_s02_send_reminder_job_done.md) | SendReminderJob — напоминания за 10 мин | ✅ done |
 | [CLB-T018](../3.%20tasks/S02/CLB-T018_s02_host_token_end_for_everyone.md) | Host Token + End for Everyone | draft |
 | [CLB-T019](../3.%20tasks/S02/CLB-T019_s02_integration_tests.md) | Интеграционные тесты S02 | draft |

@@ -89,7 +89,7 @@ class TelegramCommandHandler
     host_secret = SecureRandom.alphanumeric(16)
 
     begin
-      LivekitService.new.create_room(room_name)
+      LivekitService.new.create_room(room_name, empty_timeout: 300)
     rescue LivekitService::Error => e
       Rails.logger.error "TelegramCommandHandler /call LiveKit error: #{e.message}"
       @bot.send_message(chat_id: chat_id, text: "Sorry, couldn't create room. Try again later.")

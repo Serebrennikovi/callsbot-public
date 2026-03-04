@@ -5,10 +5,6 @@ module Api
     # Skip CSRF verification for JSON API endpoints
     protect_from_forgery with: :null_session
 
-    # Require API key authentication for destructive actions (S01 interim security)
-    # In S02, this will be replaced with host token authentication
-    before_action :authenticate_api_key!, only: [:destroy]
-
     NAME_REGEX = /\A[\p{L}\p{N}\s]+\z/
     NAME_MIN_LENGTH = 1
     NAME_MAX_LENGTH = 30
@@ -42,8 +38,14 @@ module Api
           # Lazy creation: ensure LiveKit room exists (idempotent)
           livekit.create_room(room.room_name, empty_timeout: 300)
 
-          identity = "guest_#{SecureRandom.alphanumeric(8)}"
-          jwt_token = livekit.generate_token(room.room_name, identity, name)
+          is_host = room.host_secret.present? &&
+                    ActiveSupport::SecurityUtils.secure_compare(params[:host_secret].to_s, room.host_secret)
+
+          identity = is_host ? "host_#{SecureRandom.alphanumeric(8)}" : "guest_#{SecureRandom.alphanumeric(8)}"
+          jwt_token = livekit.generate_token(room.room_name, identity, name, room_admin: is_host)
+
+          @is_host = is_host
+          @ai_enabled = room.ai_enabled
         end
 
         # MEDIUM FIX: Strip whitespace from ENV["LIVEKIT_WS_URL"] (CLB-T010 review pass 4)
@@ -58,7 +60,9 @@ module Api
         render json: {
           token: jwt_token,
           server_url: server_url,
-          identity: identity
+          identity: identity,
+          is_host: @is_host,
+          ai_enabled: @ai_enabled
         }
       rescue LivekitService::Error, ::Faraday::Error => e
         Rails.logger.error "LiveKit token generation error: #{e.class} - #{e.message}"
@@ -91,6 +95,14 @@ module Api
         return render json: { error: "Room not found" }, status: :not_found
       end
 
+      # Host auth: TG rooms (with host_id) require host_secret; S01 legacy rooms allow anyone
+      if room.host_id.present?
+        unless room.host_secret.present? &&
+               ActiveSupport::SecurityUtils.secure_compare(params[:host_secret].to_s, room.host_secret)
+          return render json: { error: "Unauthorized" }, status: :unauthorized
+        end
+      end
+
       # Atomically transition room to ended state.
       # end! returns false if room was already ended (race condition protection).
       # This ensures only the first concurrent request performs LiveKit deletion.
@@ -111,25 +123,6 @@ module Api
     end
 
     private
-
-    # S01 interim security: API key authentication for DELETE endpoint
-    # In S02, this will be replaced with host token authentication (T018)
-    def authenticate_api_key!
-      api_key = request.headers["X-Api-Key"] || params[:api_key]
-      expected_key = ENV["ROOMS_API_KEY"]
-
-      # If API key is not configured, deny all requests (fail-closed)
-      unless expected_key.present?
-        Rails.logger.error "ROOMS_API_KEY not configured — DELETE endpoint disabled"
-        render json: { error: "Endpoint not available" }, status: :service_unavailable
-        return
-      end
-
-      unless ActiveSupport::SecurityUtils.secure_compare(api_key.to_s, expected_key)
-        render json: { error: "Unauthorized" }, status: :unauthorized
-        return
-      end
-    end
 
     def valid_name?(name)
       name.present? &&
