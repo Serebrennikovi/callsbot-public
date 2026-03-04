@@ -4,6 +4,9 @@ Rails.application.routes.draw do
   # Health check - PostgreSQL + Redis + LiveKit connectivity
   get "/health", to: "health#show"
 
+  # Telegram webhook (S02)
+  post "/telegram/webhook", to: "telegram_webhooks#create"
+
   # Rooms - video call rooms (HTML)
   resources :rooms, only: %i[new create show], param: :room_name
 

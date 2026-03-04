@@ -6,7 +6,7 @@
 # Rooms deleted on LiveKit (via empty_timeout) are marked as ended in DB.
 # Only processes rooms older than 10 minutes to avoid checking freshly created rooms.
 #
-# In S02, this job will also exclude scheduled rooms with future calls (LEFT JOIN scheduled_calls).
+# Excludes rooms with future scheduled calls to avoid premature cleanup.
 class RoomCleanupJob < ApplicationJob
   queue_as :default
 
@@ -35,7 +35,11 @@ class RoomCleanupJob < ApplicationJob
   private
 
   def perform_cleanup
-    stale_rooms = Room.active.where("created_at < ?", STALE_THRESHOLD.ago)
+    stale_rooms = Room.active
+                      .where("rooms.created_at < ?", STALE_THRESHOLD.ago)
+                      .where.not(
+                        id: ScheduledCall.where("scheduled_at > ?", Time.current).select(:room_id)
+                      )
 
     return if stale_rooms.none?
 

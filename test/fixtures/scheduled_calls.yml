@@ -1,0 +1,15 @@
+upcoming:
+  user: host
+  room: one
+  topic: Team standup
+  scheduled_at: <%= 2.hours.from_now %>
+  telegram_chat_id: 111111
+  reminder_sent: false
+
+past:
+  user: host
+  room: two
+  topic: Old meeting
+  scheduled_at: <%= 1.hour.ago %>
+  telegram_chat_id: 111111
+  reminder_sent: true

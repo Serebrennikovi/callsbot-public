@@ -217,4 +217,54 @@ class RoomCleanupJobTest < ActiveSupport::TestCase
       assert_equal "ended", room.status
     end
   end
+
+  test "stale room with future scheduled call is not ended" do
+    user = User.create!(telegram_id: 999901, name: "SC User")
+
+    # This room has a future scheduled call — should be excluded from cleanup
+    protected_room = Room.create!(room_name: "room_protected_sc", status: "active", created_at: 20.minutes.ago)
+    sc = ScheduledCall.new(user: user, room: protected_room, topic: "Future meeting",
+                           scheduled_at: 2.hours.from_now, telegram_chat_id: 999901)
+    sc.save!
+
+    # This room has no scheduled call — should be ended
+    unprotected_room = Room.create!(room_name: "room_unprotected_sc", status: "active", created_at: 20.minutes.ago)
+
+    mock_service = Object.new
+    mock_service.define_singleton_method(:list_rooms) { [] }
+
+    with_mock_livekit_service(mock_service) do
+      RoomCleanupJob.perform_now
+    end
+
+    protected_room.reload
+    unprotected_room.reload
+
+    assert_equal "active", protected_room.status, "Room with future scheduled call should not be ended"
+    assert_nil protected_room.ended_at
+
+    assert_equal "ended", unprotected_room.status, "Room without scheduled call should be ended"
+    assert_not_nil unprotected_room.ended_at
+  end
+
+  test "stale room with only past scheduled call is ended" do
+    user = User.create!(telegram_id: 999902, name: "SC User Past")
+    room = Room.create!(room_name: "room_past_sc", status: "active", created_at: 20.minutes.ago)
+
+    # Bypass future validation — past calls don't protect the room
+    sc = ScheduledCall.new(user: user, room: room, topic: "Past meeting",
+                           scheduled_at: 1.hour.ago, telegram_chat_id: 999902)
+    sc.save!(validate: false)
+
+    mock_service = Object.new
+    mock_service.define_singleton_method(:list_rooms) { [] }
+
+    with_mock_livekit_service(mock_service) do
+      RoomCleanupJob.perform_now
+    end
+
+    room.reload
+    assert_equal "ended", room.status, "Room with only past scheduled call should be ended"
+    assert_not_nil room.ended_at
+  end
 end

@@ -1,0 +1,13 @@
+host:
+  telegram_id: 111111
+  telegram_username: testhost
+  name: Test Host
+  role: member
+  language_code: en
+
+member:
+  telegram_id: 222222
+  telegram_username: testmember
+  name: Test Member
+  role: member
+  language_code: en

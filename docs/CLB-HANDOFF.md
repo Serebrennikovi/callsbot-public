@@ -4,7 +4,7 @@
 **Статус:** Setup
 **Архитектура:** см. [CLB-architecture.md](CLB-architecture.md)
 **История:** см. [CLB-CHANGELOG.md](CLB-CHANGELOG.md)
-**Последнее обновление:** 2026-02-26 — CLB-T010 DONE ✅ (E2E integration tests: 98 tests, 327 assertions, 0 failures, 0 errors; AutoDev multi-pass review: 36 bugs fixed; Manual review: production readiness 9/10, ready for S01 launch; All AC passed, comprehensive coverage: happy path, ended room, invalid name, rate limiting, cleanup, idempotency, compensation)
+**Последнее обновление:** 2026-03-04 — CLB-T012 DONE ✅ (TelegramWebhooksController: webhook, secret-token auth, idempotency Redis SETNX, routing message/callback_query → TelegramCommandHandler stub; rake telegram:set_webhook; Chat review: 0C+0H+3M+4L зафиксировано в файле задачи)
 
 ---
 
@@ -67,6 +67,8 @@
 
 | Задача | Описание | Дата |
 |--------|----------|------|
+| CLB-T012 | TelegramWebhooksController (webhook, secret-token auth, idempotency, rake set_webhook, stub TelegramCommandHandler) | 2026-03-04 |
+| CLB-T011 | Миграции S02 (users, host fields, ai_enabled NOT NULL, scheduled_calls) + модели с валидациями, ассоциации, ConnectionPool, тесты | 2026-03-04 |
 | CLB-T009 | Rate limiting (rack-attack: 5 req/min /rooms, 10 req/min /api/token, 5 req/min DELETE, Redis DB 1, fail-open, trusted_proxies security docs, parallel tests isolation, monitoring) | 2026-02-26 |
 | CLB-T007 | React-остров видеокомнаты (RoomApp, VideoRoom, CustomControlBar, GuestJoinForm, ErrorDisplay) | 2026-02-25 |
 | CLB-T008 | RoomCleanupJob — синхронизация LiveKit ↔ DB (sidekiq-cron every 5 min) | 2026-02-25 |
@@ -104,8 +106,8 @@
 
 | Задача | Описание | Размер | Зависит от | Статус |
 |--------|----------|--------|------------|--------|
-| [CLB-T011](3.%20tasks/S02/CLB-T011_s02_migrations_models.md) | Миграции (users, host fields, ai_enabled, scheduled_calls) + модели с валидациями | L | T001, T008 | `draft` |
-| [CLB-T012](3.%20tasks/S02/CLB-T012_s02_telegram_webhook_controller.md) | TelegramWebhooksController — webhook, auth, idempotency, rake task | M | T011 | `draft` |
+| ~~[CLB-T011](3.%20tasks/Done/S02/CLB-T011_s02_migrations_models_done.md)~~ | ~~Миграции (users, host fields, ai_enabled, scheduled_calls) + модели с валидациями~~ | L | T001, T008 | ✅ 2026-03-04 |
+| ~~[CLB-T012](3.%20tasks/Done/S02/CLB-T012_s02_telegram_webhook_controller_done.md)~~ | ~~TelegramWebhooksController — webhook, auth, idempotency, rake task~~ | M | T011 | ✅ 2026-03-04 |
 | [CLB-T013](3.%20tasks/S02/CLB-T013_s02_telegram_bot_service.md) | TelegramBotService — отправка сообщений, inline-кнопки | S | T011, T014 | `draft` |
 | [CLB-T014](3.%20tasks/S02/CLB-T014_s02_calendar_link_service.md) | CalendarLinkService + ParseScheduleService (NLP через GPT-4o-mini) | M | T011 | `draft` |
 | [CLB-T015](3.%20tasks/S02/CLB-T015_s02_telegram_command_handler.md) | TelegramCommandHandler — /start, /help, /call, /mycalls, toggle_ai | L | T002, T011–T014 | `draft` |

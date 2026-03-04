@@ -21,6 +21,17 @@ REDIS_POOL = ConnectionPool.new(size: 5, timeout: 5) do
   )
 end
 
+# Wrapper for transparent Redis access (used by TelegramCommandHandler, etc.)
+# Allows calling REDIS.get, REDIS.setex, REDIS.del directly without .with block
+REDIS = ConnectionPool::Wrapper.new(size: 5, timeout: 3) do
+  Redis.new(
+    url: ENV.fetch("REDIS_URL", "redis://127.0.0.1:6379/0"),
+    connect_timeout: 3,
+    read_timeout: 3,
+    write_timeout: 3
+  )
+end
+
 # Helper module for Redis connection pool access
 module RedisHelper
   module_function

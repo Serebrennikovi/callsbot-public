@@ -5,6 +5,9 @@ one:
   status: active
   topic: Test Room One
   ended_at: null
+  host: host
+  host_secret: secret123
+  ai_enabled: true
 
 two:
   room_name: room_test_two

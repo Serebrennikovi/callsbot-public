@@ -30,6 +30,9 @@ gem "dotenv-rails"
 # Rate limiting
 gem "rack-attack", "~> 6.7"
 
+# Telegram Bot API client
+gem "telegram-bot-ruby", "~> 2.5"
+
 # Background jobs
 gem "sidekiq"
 gem "sidekiq-cron"
