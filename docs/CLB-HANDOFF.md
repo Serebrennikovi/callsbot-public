@@ -4,7 +4,7 @@
 **Статус:** Setup
 **Архитектура:** см. [CLB-architecture.md](CLB-architecture.md)
 **История:** см. [CLB-CHANGELOG.md](CLB-CHANGELOG.md)
-**Последнее обновление:** 2026-03-04 — CLB-T012 DONE ✅ (TelegramWebhooksController: webhook, secret-token auth, idempotency Redis SETNX, routing message/callback_query → TelegramCommandHandler stub; rake telegram:set_webhook; Chat review: 0C+0H+3M+4L зафиксировано в файле задачи)
+**Последнее обновление:** 2026-03-04 — CLB-T035 DONE ✅ (deploy.sh создан на сервере, syntax OK)
 
 ---
 
@@ -67,6 +67,15 @@
 
 | Задача | Описание | Дата |
 |--------|----------|------|
+| CLB-T035 | deploy.sh: validate → git pull → build → restart → migrations (rollback) → cleanup | 2026-03-04 |
+| CLB-T034 | E2E prod: /health 200, порт 3001 только localhost, все контейнеры healthy | 2026-03-04 |
+| CLB-T033 | Docker build + up: app, sidekiq, postgres, redis — standalone docker-compose.prod.yml | 2026-03-04 |
+| CLB-T032 | .env.prod + docker-compose.prod.yml на сервере; LiveKit/Telegram/OpenAI credentials | 2026-03-04 |
+| CLB-T031 | ngrok tunnel systemd service (clbcalls.ngrok.app) — активен с 2026-02-27 | 2026-03-04 |
+| CLB-T030 | Подготовка сервера: swap 4GB, Docker 29.2.1, SSH-ключ GitHub, jq | 2026-03-04 |
+| CLB-T015 | TelegramCommandHandler — /start, /help, /call [topic], /mycalls, toggle_ai callback, schedule flow interruption; 20 tests | 2026-03-04 |
+| CLB-T014 | CalendarLinkService (Google Calendar deeplink) + ParseScheduleService (GPT-4o-mini NLP); ruby-openai ~> 7.0 | 2026-03-04 |
+| CLB-T013 | TelegramBotService — send_message/typing/edit, join_button, ai_toggle_button, schedule_confirm_buttons, build_room_buttons | 2026-03-04 |
 | CLB-T012 | TelegramWebhooksController (webhook, secret-token auth, idempotency, rake set_webhook, stub TelegramCommandHandler) | 2026-03-04 |
 | CLB-T011 | Миграции S02 (users, host fields, ai_enabled NOT NULL, scheduled_calls) + модели с валидациями, ассоциации, ConnectionPool, тесты | 2026-03-04 |
 | CLB-T009 | Rate limiting (rack-attack: 5 req/min /rooms, 10 req/min /api/token, 5 req/min DELETE, Redis DB 1, fail-open, trusted_proxies security docs, parallel tests isolation, monitoring) | 2026-02-26 |
@@ -89,12 +98,12 @@
 
 | Задача | Описание | Размер | Зависит от | Статус |
 |--------|----------|--------|------------|--------|
-| [CLB-T030](3.%20tasks/Deploy/CLB-T030_deploy_server_preparation.md) | Подготовка сервера (swap, SSH-ключ GitHub) | S | — | `draft` |
-| [CLB-T031](3.%20tasks/Deploy/CLB-T031_deploy_ngrok_setup.md) | Настройка ngrok tunnel (systemd service) | M | T030 | `draft` |
-| [CLB-T032](3.%20tasks/Deploy/CLB-T032_deploy_env_configuration.md) | Конфигурация production (.env.prod, docker-compose) | S | T030, T031 | `draft` |
-| [CLB-T033](3.%20tasks/Deploy/CLB-T033_deploy_docker_launch.md) | Запуск Docker-контейнеров (build, up, migrations) | M | T030, T031, T032 | `draft` |
-| [CLB-T034](3.%20tasks/Deploy/CLB-T034_deploy_e2e_testing.md) | E2E тестирование на production | S | T033 | `draft` |
-| [CLB-T035](3.%20tasks/Deploy/CLB-T035_deploy_automation_script.md) | Автоматизация деплоя (deploy.sh script) | S | T033, T034 | `draft` |
+| ~~[CLB-T030](3.%20tasks/Done/S04/CLB-T030_deploy_server_preparation_done.md)~~ | ~~Подготовка сервера (swap, SSH-ключ GitHub)~~ | S | — | ✅ 2026-03-04 |
+| ~~[CLB-T031](3.%20tasks/Done/S04/CLB-T031_deploy_ngrok_setup_done.md)~~ | ~~Настройка ngrok tunnel (systemd service)~~ | M | T030 | ✅ 2026-03-04 |
+| ~~[CLB-T032](3.%20tasks/Done/S04/CLB-T032_deploy_env_configuration_done.md)~~ | ~~Конфигурация production (.env.prod, docker-compose)~~ | S | T030, T031 | ✅ 2026-03-04 |
+| ~~[CLB-T033](3.%20tasks/Done/S04/CLB-T033_deploy_docker_launch_done.md)~~ | ~~Запуск Docker-контейнеров (build, up, migrations)~~ | M | T030, T031, T032 | ✅ 2026-03-04 |
+| ~~[CLB-T034](3.%20tasks/Done/S04/CLB-T034_deploy_e2e_testing_done.md)~~ | ~~E2E тестирование на production~~ | S | T033 | ✅ 2026-03-04 |
+| ~~[CLB-T035](3.%20tasks/Done/S04/CLB-T035_deploy_automation_script_done.md)~~ | ~~Автоматизация деплоя (deploy.sh script)~~ | S | T033, T034 | ✅ 2026-03-04 |
 
 ### CLB-S01: Видеокомната по ссылке (P0)
 
@@ -121,9 +130,9 @@
 |--------|----------|--------|------------|--------|
 | ~~[CLB-T011](3.%20tasks/Done/S02/CLB-T011_s02_migrations_models_done.md)~~ | ~~Миграции (users, host fields, ai_enabled, scheduled_calls) + модели с валидациями~~ | L | T001, T008 | ✅ 2026-03-04 |
 | ~~[CLB-T012](3.%20tasks/Done/S02/CLB-T012_s02_telegram_webhook_controller_done.md)~~ | ~~TelegramWebhooksController — webhook, auth, idempotency, rake task~~ | M | T011 | ✅ 2026-03-04 |
-| [CLB-T013](3.%20tasks/S02/CLB-T013_s02_telegram_bot_service.md) | TelegramBotService — отправка сообщений, inline-кнопки | S | T011, T014 | `draft` |
-| [CLB-T014](3.%20tasks/S02/CLB-T014_s02_calendar_link_service.md) | CalendarLinkService + ParseScheduleService (NLP через GPT-4o-mini) | M | T011 | `draft` |
-| [CLB-T015](3.%20tasks/S02/CLB-T015_s02_telegram_command_handler.md) | TelegramCommandHandler — /start, /help, /call, /mycalls, toggle_ai | L | T002, T011–T014 | `draft` |
+| ~~[CLB-T013](3.%20tasks/Done/S02/CLB-T013_s02_telegram_bot_service_done.md)~~ | ~~TelegramBotService — отправка сообщений, inline-кнопки~~ | S | T011, T014 | ✅ 2026-03-04 |
+| ~~[CLB-T014](3.%20tasks/Done/S02/CLB-T014_s02_calendar_link_service_done.md)~~ | ~~CalendarLinkService + ParseScheduleService (NLP через GPT-4o-mini)~~ | M | T011 | ✅ 2026-03-04 |
+| ~~[CLB-T015](3.%20tasks/Done/S02/CLB-T015_s02_telegram_command_handler_done.md)~~ | ~~TelegramCommandHandler — /start, /help, /call, /mycalls, toggle_ai~~ | L | T002, T011–T014 | ✅ 2026-03-04 |
 | [CLB-T016](3.%20tasks/S02/CLB-T016_s02_schedule_flow.md) | /schedule flow — state machine + NLP + подтверждение + правки | L | T015 | `draft` |
 | [CLB-T017](3.%20tasks/S02/CLB-T017_s02_send_reminder_job.md) | SendReminderJob — напоминания за 10 мин (sidekiq-cron, SKIP LOCKED) | M | T011, T013 (мягко: T016) | `draft` |
 | [CLB-T018](3.%20tasks/S02/CLB-T018_s02_host_token_end_for_everyone.md) | Host Token + End for Everyone (API + frontend) | M | T004, T007, T011 | `draft` |

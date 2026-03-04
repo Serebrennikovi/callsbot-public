@@ -9,6 +9,12 @@
 
 ### Добавлено
 
+- **CLB-T034: E2E prod testing** (2026-03-04) — `/health` 200 OK, порт закрыт (только `127.0.0.1:3001`), rebuild образа
+- **CLB-T033: Docker launch** (2026-03-04) — standalone `docker-compose.prod.yml`, все 4 контейнера healthy, db:migrate
+- **CLB-T032: Production environment** (2026-03-04) — `.env.prod` с LiveKit self-hosted (ротированный API key), Telegram Bot, OpenAI credentials; `docker-compose.prod.yml` (port 3001→3000, postgres на 15432)
+- **CLB-T031: ngrok tunnel** (2026-03-04) — systemd service `ngrok-callsbot`, домен `clbcalls.ngrok.app`, порт 3001, активен с 2026-02-27
+- **CLB-T030: Подготовка сервера** (2026-03-04) — swap 4GB (swappiness=10), Docker 29.2.1 + Compose v5.0.2, SSH deploy key для GitHub (`id_ed25519_callsbot`), jq 1.7.1
+
 - **CLB-T010: E2E и интеграционные тесты** (2026-02-26)
   - Полное покрытие интеграционными тестами для S01 (test/integration/full_flow_test.rb)
   - 98 тестов, 327 assertions, 0 failures, 0 errors
