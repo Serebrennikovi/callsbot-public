@@ -25,10 +25,6 @@
 # - GET /up: Rails built-in, only checks if app boots. Use for basic liveness probe.
 # For load balancer readiness probes, use /health to ensure all dependencies are available.
 class HealthController < ApplicationController
-  # Allow ALL browsers/clients (curl, wget, Prometheus, K8s probes, load balancers)
-  # Overrides ApplicationController's allow_browser versions: :modern
-  allow_browser versions: :all
-
   # Cache health check results to prevent DDoS amplification
   CACHE_TTL = 5.seconds
 

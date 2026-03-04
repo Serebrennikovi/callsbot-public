@@ -14,6 +14,17 @@ export default class ErrorBoundary extends React.Component {
 
   componentDidCatch(error, errorInfo) {
     console.error('[ErrorBoundary] Caught error:', error, errorInfo);
+
+    // Send to server
+    fetch('/logs', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        level: 'error',
+        message: `React error: ${error.message}`,
+        stack: error.stack
+      })
+    }).catch(() => {}); // Ignore logging errors
   }
 
   handleReload = () => {

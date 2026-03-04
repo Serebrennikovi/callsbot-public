@@ -7,6 +7,9 @@ Rails.application.routes.draw do
   # Telegram webhook (S02)
   post "/telegram/webhook", to: "telegram_webhooks#create"
 
+  # Client-side error logging
+  post "/logs", to: "logs#create"
+
   # Rooms - video call rooms (HTML)
   resources :rooms, only: %i[new create show], param: :room_name
 
@@ -28,5 +31,5 @@ Rails.application.routes.draw do
   get "manifest" => "rails/pwa#manifest", as: :pwa_manifest
 
   # Defines the root path route ("/")
-  # root "posts#index"
+  root "rooms#new"
 end

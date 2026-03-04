@@ -1,7 +1,4 @@
 class ApplicationController < ActionController::Base
-  # Only allow modern browsers supporting webp images, web push, badges, import maps, CSS nesting, and CSS :has.
-  allow_browser versions: :modern
-
   # CSRF protection: Set SameSite=Strict on session cookies to prevent cross-origin token requests
   # This prevents CSRF attacks on JSON API endpoints that use protect_from_forgery with: :null_session
   # See CLB-T007 review: "INTEGRATION: CSRF protection disabled creates CSRF attack vector"

@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "livekit"
+
 # Service wrapper for LiveKit Server SDK
 # Provides methods for room management and token generation
 #

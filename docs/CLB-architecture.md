@@ -301,5 +301,5 @@ ROOMS_API_KEY=...  # API key для DELETE /api/rooms/:room_name (S01)
 | [CLB-S01](2.%20specifications/CLB-S01_video_room_by_link.md) | Видеокомната по ссылке |
 | [CLB-S02](2.%20specifications/CLB-S02_telegram_bot.md) | Telegram-бот |
 | [CLB-S03](2.%20specifications/CLB-S03_ai_agent.md) | AI-агент в звонке |
-| CLB-S04 | Google Calendar OAuth (planned) |
+| [CLB-S04](2.%20specifications/CLB-S04_production_deployment.md) | Production Deployment на VPS |
 | [sdk_reference.md](5.%20unsorted/sdk_reference.md) | Справочник по SDK |
