@@ -5,11 +5,20 @@ import {
   ParticipantTile,
   RoomAudioRenderer,
   useParticipants,
+  useTracks,
 } from '@livekit/components-react';
+import { Track } from 'livekit-client';
 import CustomControlBar from './CustomControlBar';
 
 function ParticipantGrid() {
   const participants = useParticipants();
+  const tracks = useTracks(
+    [
+      { source: Track.Source.Camera, withPlaceholder: true },
+      { source: Track.Source.ScreenShare, withPlaceholder: false },
+    ],
+    { onlySubscribed: false }
+  );
   const [connectionTimeout, setConnectionTimeout] = React.useState(false);
 
   // Set timeout to show error if participants don't load within 10 seconds
@@ -34,6 +43,7 @@ function ParticipantGrid() {
 
   // Guard against undefined/null participants (defensive)
   const safeParticipants = participants || [];
+  const safeTracks = tracks || [];
 
   // Show loading state if no participants yet and not timed out
   if (safeParticipants.length === 0 && !connectionTimeout) {
@@ -73,14 +83,15 @@ function ParticipantGrid() {
 
   return (
     <div className="flex-1 overflow-hidden">
-      <GridLayout>
-        {safeParticipants.map((participant) => (
-          <ParticipantTile
-            key={participant.sid}
-            participant={participant}
-          />
-        ))}
-      </GridLayout>
+      {safeTracks.length > 0 ? (
+        <GridLayout tracks={safeTracks}>
+          <ParticipantTile />
+        </GridLayout>
+      ) : (
+        <div className="flex-1 flex items-center justify-center">
+          <p className="text-gray-300">Connected. Waiting for video tracks...</p>
+        </div>
+      )}
     </div>
   );
 }
