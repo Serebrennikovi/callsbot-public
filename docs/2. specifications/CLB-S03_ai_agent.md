@@ -806,7 +806,7 @@ INTERNAL_SECRET=...
 | CLB-T026 | [CLB-T026_s03_python_agent_realtime_done.md](../3.%20tasks/Done/S03/CLB-T026_s03_python_agent_realtime_done.md) | Python Agent Realtime mode + speaking toggle | ✅ done (2026-03-05) |
 | CLB-T027 | [CLB-T027_s03_python_agent_summary_done.md](../3.%20tasks/Done/S03/CLB-T027_s03_python_agent_summary_done.md) | Генерация саммари + POST в Rails (retry) | ✅ done (2026-03-05) |
 | CLB-T028 | [CLB-T028_s03_ai_voice_toggle_ui_done.md](../3.%20tasks/Done/S03/CLB-T028_s03_ai_voice_toggle_ui_done.md) | React UI: кнопка AI Voice (host-only) | ✅ done (2026-03-05) |
-| CLB-T029 | [CLB-T029_s03_integration_tests.md](../3.%20tasks/S03/CLB-T029_s03_integration_tests.md) | Интеграционные тесты S03 (Rails + Python full flow) | `draft` |
+| CLB-T029 | [CLB-T029_s03_integration_tests_done.md](../3.%20tasks/Done/S03/CLB-T029_s03_integration_tests_done.md) | Интеграционные тесты S03 (Rails + Python full flow) | ✅ done (2026-03-05) |
 
 ---
 

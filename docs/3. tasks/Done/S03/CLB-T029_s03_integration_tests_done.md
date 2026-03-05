@@ -1,8 +1,8 @@
 # Задача: Интеграционные тесты S03 (AI Agent flow)
 
 **ID:** CLB-T029
-**Спецификация:** [CLB-S03_ai_agent.md](../2.%20specifications/CLB-S03_ai_agent.md)
-**Статус:** draft
+**Спецификация:** docs/2. specifications/CLB-S03_ai_agent.md
+**Статус:** done
 **Приоритет:** P1
 **Размер:** M
 **Зависит от:** CLB-T021–T028 (все задачи S03)
