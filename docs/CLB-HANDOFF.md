@@ -4,7 +4,7 @@
 **Статус:** Setup
 **Архитектура:** см. [CLB-architecture.md](CLB-architecture.md)
 **История:** см. [CLB-CHANGELOG.md](CLB-CHANGELOG.md)
-**Последнее обновление:** 2026-03-04 — CLB-T019 DONE ✅ (Интеграционные тесты S02: 15 AC, 3 code review passes, найдены M3 production bug + 3 LOW)
+**Последнее обновление:** 2026-03-05 — CLB-T035 FIXED ✅ (deploy.sh проверен end-to-end: build, restart, migrations, cleanup, health check)
 
 ---
 
