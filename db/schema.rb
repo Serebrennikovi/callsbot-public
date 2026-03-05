@@ -10,9 +10,18 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_03_04_000005) do
+ActiveRecord::Schema[7.2].define(version: 2026_03_05_000001) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "plpgsql"
+
+  create_table "call_summaries", force: :cascade do |t|
+    t.bigint "room_id", null: false
+    t.text "summary_text", null: false
+    t.text "transcript_text"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["room_id"], name: "index_call_summaries_on_room_id", unique: true
+  end
 
   create_table "rooms", force: :cascade do |t|
     t.string "room_name", null: false
@@ -53,6 +62,7 @@ ActiveRecord::Schema[7.2].define(version: 2026_03_04_000005) do
     t.index ["telegram_id"], name: "index_users_on_telegram_id", unique: true
   end
 
+  add_foreign_key "call_summaries", "rooms"
   add_foreign_key "rooms", "users", column: "host_id"
   add_foreign_key "scheduled_calls", "rooms"
   add_foreign_key "scheduled_calls", "users"

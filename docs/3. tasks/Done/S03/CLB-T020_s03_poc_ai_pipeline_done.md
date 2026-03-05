@@ -1,8 +1,8 @@
 # Задача: PoC — валидация AI pipeline
 
 **ID:** CLB-T020
-**Спецификация:** [CLB-S03_ai_agent.md](../2.%20specifications/CLB-S03_ai_agent.md)
-**Статус:** draft
+**Спецификация:** docs/2. specifications/CLB-S03_ai_agent.md
+**Статус:** done
 **Приоритет:** P0
 **Размер:** L
 **Зависит от:** LiveKit dev-сервер + тестовая комната с аудио (можно без Rails — standalone LiveKit)
