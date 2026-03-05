@@ -781,11 +781,11 @@ INTERNAL_SECRET=...
 
 Отдельная задача **CLB-T_POC_AI** — валидация двухрежимного pipeline:
 
-- [ ] Whisper STT через livekit-agents: подписка на room audio, получение текста
-- [ ] Speaker identification: определение, кто из участников говорит
-- [ ] Динамическое создание AgentSession (Realtime) в рамках одного entrypoint
-- [ ] Инжект текстового контекста в Realtime instructions
-- [ ] Graceful close Realtime session и возврат в STT-only mode
+- [x] Whisper STT через livekit-agents: подписка на room audio, получение текста
+- [x] Speaker identification: определение, кто из участников говорит
+- [x] Динамическое создание AgentSession (Realtime) в рамках одного entrypoint
+- [x] Инжект текстового контекста в Realtime instructions
+- [x] Graceful close Realtime session и возврат в STT-only mode
 
 **Результат PoC определяет финальную архитектуру agent.py.**
 
@@ -795,8 +795,8 @@ INTERNAL_SECRET=...
 
 ## Acceptance Criteria / DoD
 
-- [ ] **PoC пройден** (первая задача S03!) — двухрежимный pipeline работает
-- [ ] Миграция call_summaries с unique index на room_id, полем transcript_text, модель с валидациями
+- [x] **PoC пройден** (первая задача S03!) — двухрежимный pipeline работает
+- [x] Миграция call_summaries с unique index на room_id, полем transcript_text, модель с валидациями
 - [ ] GET /api/rooms/:room_name/info — проверка наличия хоста и флага ai_enabled (internal API)
 - [ ] Агент НЕ подключается к анонимным комнатам (без host_id) и комнатам с ai_enabled=false
 - [ ] **STT Mode:** Whisper STT транскрибирует аудио всех участников в SttBuffer

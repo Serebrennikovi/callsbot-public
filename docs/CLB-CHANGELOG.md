@@ -12,6 +12,12 @@
 
 - 2026-03-05 — **CLB-T035 fixed**: deploy automation доведена до рабочего состояния. `scripts/deploy.sh` добавлен в репозиторий, переведён на standalone production compose (`--env-file .env.prod -f docker-compose.prod.yml`), добавлена валидация `POSTGRES_USER/POSTGRES_DB`, исправлен запуск миграций (`bin/rails db:migrate`), подтверждён успешный end-to-end прогон на сервере (build → restart → migrate → cleanup → health). Серверный `/app/callsbot` восстановлен как валидный git clone (исправлена проблема `HEAD`/`No commits yet`).
 
+- 2026-03-05 — **CLB-T035 accepted**: закрыта задача деплоя, task-файл финализирован в `docs/3. tasks/Done/S04/CLB-T035_deploy_automation_script_done.md`, удалён дубликат из `docs/3. tasks/Deploy/`.
+
+- 2026-03-05 — **CLB-T020 done**: закрыт PoC AI pipeline. Добавлены `agent/poc_agent.py`, `agent/requirements.txt`, `agent/.env.example`, `agent/POC_RESULTS.md` с зафиксированным API livekit-agents и результатом PoC.
+
+- 2026-03-05 — **CLB-T021 done**: добавлены `call_summaries` migration (unique `room_id`), модель `CallSummary`, связь `Room has_one :call_summary`, unit-тесты `test/models/call_summary_test.rb`.
+
 - 2026-03-04 — **CLB-T019 done**: Интеграционные тесты S02. Файлы: telegram_bot_test.rb, host_token_test.rb, rate_limiting_test.rb, full_flow_test.rb. Покрыты все 15 AC: /start→/call, /schedule happy path + edit, host token (roomAdmin JWT), reminder skip ended room, idempotency, rate limit rooms, toggle_ai, text replies, OpenAI failure, TTL expiry, expired message. 3 прохода code review: pass 1 (3H+5M+4L) → pass 2 (2H+2M+1L) → pass 3 (0H+3M+4L). Найден production bug M3: telegram_command_handler.rb создаёт LiveKit-комнату без empty_timeout: 300.
 
 - 2026-03-04 — **CLB-T018 done**: Host Token + End for Everyone (frontend + backend). `POST /api/rooms/:room_name/token` возвращает `is_host: true/false` и `ai_enabled`; `room_admin: true` в JWT при совпадении `host_secret`. `DELETE /api/rooms/:room_name` требует `host_secret` для TG-комнат (с `host_id`), S01-комнаты — без auth (MVP). Frontend: `room.js` читает `?hs=` из URL → `RoomApp` передаёт в POST body → `isHost` в state → `CustomControlBar` рендерит "End for Everyone" только хосту. Fix: `response.ok` check перед disconnect (был HIGH — тихий фейл). Fix: reconnection не уничтожает VideoRoom (pre-existing HIGH из T007). 2 code review rounds: Round 1 — 1H+4M+2L; Round 2 (post-fix) — 0H, 1 MEDIUM (нет AbortController timeout на DELETE fetch), 1 LOW (endError в flex-row).
