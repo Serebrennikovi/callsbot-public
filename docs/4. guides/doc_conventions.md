@@ -122,17 +122,17 @@ find "docs/3. tasks" -name "CLB-T*.md" | grep -oP 'T\K\d+' | sort -n | tail -1
 
 ### Текущие задачи (в работе)
 ```
-docs/3. tasks/CLB-SNN_<имя>/CLB-TNNN_sNN_<snake_case>.md
+docs/3. tasks/SNN/CLB-TNNN_sNN_<snake_case>.md
 ```
 
 ### Завершенные задачи
 ```
-docs/3. tasks/CLB-SNN_<имя>/Done/CLB-TNNN_sNN_<snake_case>_done.md
+docs/3. tasks/Done/SNN/CLB-TNNN_sNN_<snake_case>_done.md
 ```
 
 ### Отменённые задачи
 ```
-docs/3. tasks/CLB-SNN_<имя>/Done/CLB-TNNN_sNN_<snake_case>_cancelled.md
+docs/3. tasks/Done/SNN/CLB-TNNN_sNN_<snake_case>_cancelled.md
 ```
 
 **При отмене** — внутри файла указать причину и дату:
@@ -164,7 +164,7 @@ docs/6. backlog/
 
 ## 6. Процедура переноса задачи
 
-1. **Перенести файл** в `Done/` с суффиксом `_done.md`
+1. **Перенести файл** в `Done/SNN/` с суффиксом `_done.md`
 2. **Добавить первой строкой** ссылку на спецификацию
 3. **Удалить исходный файл** из активных задач
 4. **Обновить ссылки** во всём репозитории
@@ -180,7 +180,7 @@ docs/6. backlog/
 3. Добавлять префикс `CLB-` ко всем создаваемым документам
 
 ### При завершении задачи:
-1. Перенести файл в `Done/` с суффиксом `_done.md`
+1. Перенести файл в `Done/SNN/` с суффиксом `_done.md`
 2. Добавить ссылку на спецификацию первой строкой
 3. Удалить исходный файл из активных задач
 4. Обновить ссылки во всех документах

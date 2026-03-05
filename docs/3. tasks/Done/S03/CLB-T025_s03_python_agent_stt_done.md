@@ -1,8 +1,8 @@
 # Задача: Python Agent — STT pipeline (Whisper)
 
 **ID:** CLB-T025
-**Спецификация:** [CLB-S03_ai_agent.md](../2.%20specifications/CLB-S03_ai_agent.md)
-**Статус:** draft
+**Спецификация:** docs/2. specifications/CLB-S03_ai_agent.md
+**Статус:** done
 **Приоритет:** P0
 **Размер:** M
 **Зависит от:** CLB-T020 (PoC — определяет API)

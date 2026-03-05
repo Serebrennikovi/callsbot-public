@@ -10,6 +10,12 @@
 
 ### Добавлено
 
+- 2026-03-05 — **CLB-T025 accepted**: закрыт Python Agent STT pipeline. Добавлены `agent/agent.py` (entrypoint `callsbot-ai`, `AutoSubscribe.AUDIO_ONLY`, host/ai_enabled check через `check_room_info`), `agent/stt_buffer.py`, `agent/api_client.py` (retry 3 attempts, exponential backoff 1s/2s), unit-тесты `agent/tests/test_stt_buffer.py` и `agent/tests/test_api_client.py`; обновлены `agent/.env.example` и `agent/requirements.txt`. Выполнен Docker runtime smoke `python -m agent dev` — worker успешно зарегистрирован в LiveKit.
+
+- 2026-03-05 — **CLB-T023 accepted**: закрыт endpoint `POST /api/summaries` для приёма саммари от Python-агента. Реализованы internal auth (`X-Internal-Secret`), idempotent `find_or_create_by` + `RecordNotUnique` fallback, статусы 201/200/401/404, enqueue `DeliverSummaryJob` только при первом создании, покрытие интеграционными тестами.
+
+- 2026-03-05 — **CLB-T022 accepted**: закрыт internal endpoint `GET /api/rooms/:room_name/info` для Python-агента. Добавлен `Api::BaseController#authenticate_internal!` (header `X-Internal-Secret` ↔ `ENV["INTERNAL_SECRET"]`), route `info`, ответы 200/401/404, и тесты для valid/invalid secret + host/no-host.
+
 - 2026-03-05 — **CLB-T035 fixed**: deploy automation доведена до рабочего состояния. `scripts/deploy.sh` добавлен в репозиторий, переведён на standalone production compose (`--env-file .env.prod -f docker-compose.prod.yml`), добавлена валидация `POSTGRES_USER/POSTGRES_DB`, исправлен запуск миграций (`bin/rails db:migrate`), подтверждён успешный end-to-end прогон на сервере (build → restart → migrate → cleanup → health). Серверный `/app/callsbot` восстановлен как валидный git clone (исправлена проблема `HEAD`/`No commits yet`).
 
 - 2026-03-05 — **CLB-T035 accepted**: закрыта задача деплоя, task-файл финализирован в `docs/3. tasks/Done/S04/CLB-T035_deploy_automation_script_done.md`, удалён дубликат из `docs/3. tasks/Deploy/`.

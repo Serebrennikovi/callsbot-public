@@ -10,13 +10,15 @@ class Api::RoomsControllerTest < ActionDispatch::IntegrationTest
       "LIVEKIT_URL" => ENV["LIVEKIT_URL"],
       "LIVEKIT_API_KEY" => ENV["LIVEKIT_API_KEY"],
       "LIVEKIT_API_SECRET" => ENV["LIVEKIT_API_SECRET"],
-      "LIVEKIT_WS_URL" => ENV["LIVEKIT_WS_URL"]
+      "LIVEKIT_WS_URL" => ENV["LIVEKIT_WS_URL"],
+      "INTERNAL_SECRET" => ENV["INTERNAL_SECRET"]
     }
 
     ENV["LIVEKIT_URL"] = "https://test.livekit.cloud"
     ENV["LIVEKIT_API_KEY"] = "test_api_key"
     ENV["LIVEKIT_API_SECRET"] = "test_api_secret_that_is_long_enough_for_jwt"
     ENV["LIVEKIT_WS_URL"] = "wss://test.livekit.cloud"
+    ENV["INTERNAL_SECRET"] = "test_internal_secret"
 
     # S01 legacy room — no host, no auth required for destroy
     @room = Room.create!(room_name: "room_abc123", status: "active")
@@ -40,6 +42,51 @@ class Api::RoomsControllerTest < ActionDispatch::IntegrationTest
         ENV[key] = value
       end
     end
+  end
+
+  # GET /api/rooms/:room_name/info
+  test "info returns 200 with has_host false for room without host" do
+    get info_api_room_path(@room.room_name),
+        headers: { "X-Internal-Secret" => "test_internal_secret" },
+        as: :json
+
+    assert_response :success
+    json = JSON.parse(response.body)
+    assert_equal false, json["has_host"]
+    assert_equal true, json["ai_enabled"]
+    assert_equal @room.room_name, json["room_name"]
+  end
+
+  test "info returns 200 with has_host true for room with host" do
+    get info_api_room_path(@host_room.room_name),
+        headers: { "X-Internal-Secret" => "test_internal_secret" },
+        as: :json
+
+    assert_response :success
+    json = JSON.parse(response.body)
+    assert_equal true, json["has_host"]
+    assert_equal true, json["ai_enabled"]
+    assert_equal @host_room.room_name, json["room_name"]
+  end
+
+  test "info returns 401 with invalid internal secret" do
+    get info_api_room_path(@room.room_name),
+        headers: { "X-Internal-Secret" => "wrong_secret" },
+        as: :json
+
+    assert_response :unauthorized
+    json = JSON.parse(response.body)
+    assert_equal "Unauthorized", json["error"]
+  end
+
+  test "info returns 404 when room is not found" do
+    get info_api_room_path("room_missing"),
+        headers: { "X-Internal-Secret" => "test_internal_secret" },
+        as: :json
+
+    assert_response :not_found
+    json = JSON.parse(response.body)
+    assert_equal "Room not found", json["error"]
   end
 
   # POST /api/rooms/:room_name/token

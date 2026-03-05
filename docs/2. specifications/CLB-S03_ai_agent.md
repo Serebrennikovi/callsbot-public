@@ -779,7 +779,7 @@ INTERNAL_SECRET=...
 
 ## PoC (обязательно перед full implementation)
 
-Отдельная задача **CLB-T_POC_AI** — валидация двухрежимного pipeline:
+Отдельная задача **CLB-T020** (исторически: `CLB-T_POC_AI`) — валидация двухрежимного pipeline:
 
 - [x] Whisper STT через livekit-agents: подписка на room audio, получение текста
 - [x] Speaker identification: определение, кто из участников говорит
@@ -793,11 +793,28 @@ INTERNAL_SECRET=...
 
 ---
 
+## Декомпозиция S03 (таски)
+
+| Задача | Файл | Кратко | Статус |
+|--------|------|--------|--------|
+| CLB-T020 | [CLB-T020_s03_poc_ai_pipeline_done.md](../3.%20tasks/Done/S03/CLB-T020_s03_poc_ai_pipeline_done.md) | PoC AI pipeline (Whisper STT + Realtime lifecycle validation) | ✅ done (2026-03-05) |
+| CLB-T021 | [CLB-T021_s03_call_summaries_migration_done.md](../3.%20tasks/Done/S03/CLB-T021_s03_call_summaries_migration_done.md) | Миграция `call_summaries` + модель `CallSummary` | ✅ done (2026-03-05) |
+| CLB-T022 | [CLB-T022_s03_rooms_info_endpoint_done.md](../3.%20tasks/Done/S03/CLB-T022_s03_rooms_info_endpoint_done.md) | `GET /api/rooms/:room_name/info` + `authenticate_internal!` | ✅ done (2026-03-05) |
+| CLB-T023 | [CLB-T023_s03_summaries_controller_done.md](../3.%20tasks/Done/S03/CLB-T023_s03_summaries_controller_done.md) | `POST /api/summaries` (idempotent upsert) | ✅ done (2026-03-05) |
+| CLB-T024 | [CLB-T024_s03_deliver_summary_job.md](../3.%20tasks/S03/CLB-T024_s03_deliver_summary_job.md) | `DeliverSummaryJob` в Telegram | `draft` |
+| CLB-T025 | [CLB-T025_s03_python_agent_stt_done.md](../3.%20tasks/Done/S03/CLB-T025_s03_python_agent_stt_done.md) | Python Agent STT pipeline | ✅ done (2026-03-05) |
+| CLB-T026 | [CLB-T026_s03_python_agent_realtime.md](../3.%20tasks/S03/CLB-T026_s03_python_agent_realtime.md) | Python Agent Realtime mode + speaking toggle | `draft` |
+| CLB-T027 | [CLB-T027_s03_python_agent_summary.md](../3.%20tasks/S03/CLB-T027_s03_python_agent_summary.md) | Генерация саммари + POST в Rails (retry) | `draft` |
+| CLB-T028 | [CLB-T028_s03_ai_voice_toggle_ui.md](../3.%20tasks/S03/CLB-T028_s03_ai_voice_toggle_ui.md) | React UI: кнопка AI Voice (host-only) | `draft` |
+| CLB-T029 | [CLB-T029_s03_integration_tests.md](../3.%20tasks/S03/CLB-T029_s03_integration_tests.md) | Интеграционные тесты S03 (Rails + Python full flow) | `draft` |
+
+---
+
 ## Acceptance Criteria / DoD
 
 - [x] **PoC пройден** (первая задача S03!) — двухрежимный pipeline работает
 - [x] Миграция call_summaries с unique index на room_id, полем transcript_text, модель с валидациями
-- [ ] GET /api/rooms/:room_name/info — проверка наличия хоста и флага ai_enabled (internal API)
+- [x] GET /api/rooms/:room_name/info — проверка наличия хоста и флага ai_enabled (internal API)
 - [ ] Агент НЕ подключается к анонимным комнатам (без host_id) и комнатам с ai_enabled=false
 - [ ] **STT Mode:** Whisper STT транскрибирует аудио всех участников в SttBuffer
 - [ ] Агент молчит по умолчанию (Realtime session не запущена)
@@ -812,7 +829,7 @@ INTERNAL_SECRET=...
 - [ ] Саммари не генерируется для пустых звонков (пустой транскрипт)
 - [ ] `post_summary` отправляет и summary_text, и transcript_text
 - [ ] `post_summary` с application-level retry (3 попытки, exponential backoff, ретраит 5xx)
-- [ ] POST /api/summaries: idempotent (find_or_create_by, unique constraint)
+- [x] POST /api/summaries: idempotent (find_or_create_by, unique constraint)
 - [ ] DeliverSummaryJob: отправка саммари хосту в Telegram
 - [ ] React: кнопка «AI Voice» **только для хоста** и только если `ai_enabled: true`
 - [ ] React: `ai_enabled` передаётся из POST /api/token response → AiVoiceToggle prop

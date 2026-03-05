@@ -1,13 +1,27 @@
 # frozen_string_literal: true
 
 module Api
-  class RoomsController < ApplicationController
-    # Skip CSRF verification for JSON API endpoints
-    protect_from_forgery with: :null_session
-
+  class RoomsController < BaseController
     NAME_REGEX = /\A[\p{L}\p{N}\s]+\z/
     NAME_MIN_LENGTH = 1
     NAME_MAX_LENGTH = 30
+
+    before_action :authenticate_internal!, only: :info
+
+    # GET /api/rooms/:room_name/info
+    def info
+      room = Room.find_by(room_name: params[:room_name])
+
+      unless room
+        return render json: { error: "Room not found" }, status: :not_found
+      end
+
+      render json: {
+        has_host: room.host_id.present?,
+        ai_enabled: room.ai_enabled,
+        room_name: room.room_name
+      }
+    end
 
     # POST /api/rooms/:room_name/token
     #

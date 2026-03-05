@@ -9,6 +9,9 @@
 
 ### Добавлено
 
+- **CLB-T025: Python Agent STT pipeline** (2026-03-05) — реализованы `agent/agent.py` (WorkerOptions + `callsbot-ai` + `AUDIO_ONLY`), `agent/stt_buffer.py`, `agent/api_client.py` (`check_room_info` с retry 1s/2s/3 attempts), unit-тесты `agent/tests`, обновлены `agent/.env.example` и `agent/requirements.txt`, выполнен Docker runtime smoke: `python -m agent dev` (worker registered в LiveKit).
+- **CLB-T023: summaries controller endpoint** (2026-03-05) — добавлен `POST /api/summaries` с internal auth (`X-Internal-Secret`), idempotent upsert через `find_or_create_by` для `CallSummary`, `201` при первом создании, `200` при retry/duplicate, `401` для invalid secret, `404` для unknown room, enqueue `DeliverSummaryJob` только для новой записи; добавлены интеграционные тесты.
+- **CLB-T022: rooms info internal endpoint** (2026-03-05) — добавлен `GET /api/rooms/:room_name/info` для Python-агента; internal auth через `X-Internal-Secret`/`INTERNAL_SECRET`; reusable `Api::BaseController#authenticate_internal!`; покрытие тестами для 200/401/404 и `has_host` true/false.
 - **CLB-T034: E2E prod testing** (2026-03-04) — `/health` 200 OK, порт закрыт (только `127.0.0.1:3001`), rebuild образа
 - **CLB-T033: Docker launch** (2026-03-04) — standalone `docker-compose.prod.yml`, все 4 контейнера healthy, db:migrate
 - **CLB-T032: Production environment** (2026-03-04) — `.env.prod` с LiveKit self-hosted (ротированный API key), Telegram Bot, OpenAI credentials; `docker-compose.prod.yml` (port 3001→3000, postgres на 15432)
