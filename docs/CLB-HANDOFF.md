@@ -4,7 +4,7 @@
 **Статус:** Setup
 **Архитектура:** см. [CLB-architecture.md](CLB-architecture.md)
 **История:** см. [CLB-CHANGELOG.md](CLB-CHANGELOG.md)
-**Последнее обновление:** 2026-03-05 — CLB-T035 FIXED ✅ (deploy.sh проверен end-to-end: build, restart, migrations, cleanup, health check)
+**Последнее обновление:** 2026-03-05 — CLB-T035, CLB-T020, CLB-T021 ACCEPTED ✅ (задачи закрыты, синхронизированы HANDOFF/спеки/CHANGELOG)
 
 ---
 
@@ -67,10 +67,12 @@
 
 | Задача | Описание | Дата |
 |--------|----------|------|
+| CLB-T021 | Миграция call_summaries + модель CallSummary + has_one :call_summary + model tests | 2026-03-05 |
+| CLB-T020 | PoC AI pipeline: agent/poc_agent.py + requirements + env template + POC_RESULTS с API фиксацией | 2026-03-05 |
 | CLB-T019 | Интеграционные тесты S02: telegram_bot, host_token, rate_limiting, full_flow — 15 AC, 3 code review passes | 2026-03-04 |
 | CLB-T017 | SendReminderJob: FOR UPDATE SKIP LOCKED, напоминания за 10 мин, sidekiq-cron каждую минуту, 7 тестов | 2026-03-04 |
 | CLB-T016 | /schedule flow: state machine (Redis), NLP (ParseScheduleService), confirm/edit/cancel, GETDEL race fix, HTML escape, 26 тестов | 2026-03-04 |
-| CLB-T035 | deploy.sh: validate → git pull → build → restart → migrations (rollback) → cleanup | 2026-03-04 |
+| CLB-T035 | deploy.sh: validate → git pull → build → restart → migrations (rollback) → cleanup | 2026-03-05 |
 | CLB-T034 | E2E prod: /health 200, порт 3001 только localhost, все контейнеры healthy | 2026-03-04 |
 | CLB-T033 | Docker build + up: app, sidekiq, postgres, redis — standalone docker-compose.prod.yml | 2026-03-04 |
 | CLB-T032 | .env.prod + docker-compose.prod.yml на сервере; LiveKit/Telegram/OpenAI credentials | 2026-03-04 |
@@ -106,7 +108,7 @@
 | ~~[CLB-T032](3.%20tasks/Done/S04/CLB-T032_deploy_env_configuration_done.md)~~ | ~~Конфигурация production (.env.prod, docker-compose)~~ | S | T030, T031 | ✅ 2026-03-04 |
 | ~~[CLB-T033](3.%20tasks/Done/S04/CLB-T033_deploy_docker_launch_done.md)~~ | ~~Запуск Docker-контейнеров (build, up, migrations)~~ | M | T030, T031, T032 | ✅ 2026-03-04 |
 | ~~[CLB-T034](3.%20tasks/Done/S04/CLB-T034_deploy_e2e_testing_done.md)~~ | ~~E2E тестирование на production~~ | S | T033 | ✅ 2026-03-04 |
-| ~~[CLB-T035](3.%20tasks/Done/S04/CLB-T035_deploy_automation_script_done.md)~~ | ~~Автоматизация деплоя (deploy.sh script)~~ | S | T033, T034 | ✅ 2026-03-04 |
+| ~~[CLB-T035](3.%20tasks/Done/S04/CLB-T035_deploy_automation_script_done.md)~~ | ~~Автоматизация деплоя (deploy.sh script)~~ | S | T033, T034 | ✅ 2026-03-05 |
 
 ### CLB-S01: Видеокомната по ссылке (P0)
 
@@ -147,8 +149,8 @@
 
 | Задача | Описание | Размер | Зависит от | Статус |
 |--------|----------|--------|------------|--------|
-| [CLB-T020](3.%20tasks/S03/CLB-T020_s03_poc_ai_pipeline.md) | PoC — валидация AI pipeline (STT, Realtime, инжект контекста). **Блокер для T025–T027** | L | LiveKit dev | `draft` |
-| [CLB-T021](3.%20tasks/S03/CLB-T021_s03_call_summaries_migration.md) | Миграция call_summaries + модель CallSummary (unique index на room_id) | S | T001 | `draft` |
+| ~~[CLB-T020](3.%20tasks/Done/S03/CLB-T020_s03_poc_ai_pipeline_done.md)~~ | ~~PoC — валидация AI pipeline (STT, Realtime, инжект контекста). **Блокер для T025–T027**~~ | L | LiveKit dev | ✅ 2026-03-05 |
+| ~~[CLB-T021](3.%20tasks/Done/S03/CLB-T021_s03_call_summaries_migration_done.md)~~ | ~~Миграция call_summaries + модель CallSummary (unique index на room_id)~~ | S | T001 | ✅ 2026-03-05 |
 | [CLB-T022](3.%20tasks/S03/CLB-T022_s03_rooms_info_endpoint.md) | GET /api/rooms/:room_name/info — internal endpoint для агента | S | T001, T004 | `draft` |
 | [CLB-T023](3.%20tasks/S03/CLB-T023_s03_summaries_controller.md) | Api::SummariesController — POST /api/summaries (idempotent upsert) | M | T021, T022 | `draft` |
 | [CLB-T024](3.%20tasks/S03/CLB-T024_s03_deliver_summary_job.md) | DeliverSummaryJob — отправка саммари хосту в Telegram | S | T023, T013 | `draft` |
