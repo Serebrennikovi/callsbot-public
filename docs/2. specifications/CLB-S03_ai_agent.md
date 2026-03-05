@@ -801,7 +801,7 @@ INTERNAL_SECRET=...
 | CLB-T021 | [CLB-T021_s03_call_summaries_migration_done.md](../3.%20tasks/Done/S03/CLB-T021_s03_call_summaries_migration_done.md) | Миграция `call_summaries` + модель `CallSummary` | ✅ done (2026-03-05) |
 | CLB-T022 | [CLB-T022_s03_rooms_info_endpoint_done.md](../3.%20tasks/Done/S03/CLB-T022_s03_rooms_info_endpoint_done.md) | `GET /api/rooms/:room_name/info` + `authenticate_internal!` | ✅ done (2026-03-05) |
 | CLB-T023 | [CLB-T023_s03_summaries_controller_done.md](../3.%20tasks/Done/S03/CLB-T023_s03_summaries_controller_done.md) | `POST /api/summaries` (idempotent upsert) | ✅ done (2026-03-05) |
-| CLB-T024 | [CLB-T024_s03_deliver_summary_job.md](../3.%20tasks/S03/CLB-T024_s03_deliver_summary_job.md) | `DeliverSummaryJob` в Telegram | `draft` |
+| CLB-T024 | [CLB-T024_s03_deliver_summary_job_done.md](../3.%20tasks/Done/S03/CLB-T024_s03_deliver_summary_job_done.md) | `DeliverSummaryJob` в Telegram | ✅ done (2026-03-05) |
 | CLB-T025 | [CLB-T025_s03_python_agent_stt_done.md](../3.%20tasks/Done/S03/CLB-T025_s03_python_agent_stt_done.md) | Python Agent STT pipeline | ✅ done (2026-03-05) |
 | CLB-T026 | [CLB-T026_s03_python_agent_realtime.md](../3.%20tasks/S03/CLB-T026_s03_python_agent_realtime.md) | Python Agent Realtime mode + speaking toggle | `draft` |
 | CLB-T027 | [CLB-T027_s03_python_agent_summary.md](../3.%20tasks/S03/CLB-T027_s03_python_agent_summary.md) | Генерация саммари + POST в Rails (retry) | `draft` |
@@ -830,7 +830,7 @@ INTERNAL_SECRET=...
 - [ ] `post_summary` отправляет и summary_text, и transcript_text
 - [ ] `post_summary` с application-level retry (3 попытки, exponential backoff, ретраит 5xx)
 - [x] POST /api/summaries: idempotent (find_or_create_by, unique constraint)
-- [ ] DeliverSummaryJob: отправка саммари хосту в Telegram
+- [x] DeliverSummaryJob: отправка саммари хосту в Telegram
 - [ ] React: кнопка «AI Voice» **только для хоста** и только если `ai_enabled: true`
 - [ ] React: `ai_enabled` передаётся из POST /api/token response → AiVoiceToggle prop
 - [ ] React: если `ai_enabled: false` — кнопка и индикатор не рендерятся

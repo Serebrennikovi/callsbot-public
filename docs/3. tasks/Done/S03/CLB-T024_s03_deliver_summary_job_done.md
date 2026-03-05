@@ -1,8 +1,8 @@
 # Задача: DeliverSummaryJob — отправка саммари в Telegram
 
 **ID:** CLB-T024
-**Спецификация:** [CLB-S03_ai_agent.md](../2.%20specifications/CLB-S03_ai_agent.md)
-**Статус:** draft
+**Спецификация:** docs/2. specifications/CLB-S03_ai_agent.md
+**Статус:** done
 **Приоритет:** P0
 **Размер:** S
 **Зависит от:** CLB-T023 (SummariesController), CLB-T013 (TelegramBotService)

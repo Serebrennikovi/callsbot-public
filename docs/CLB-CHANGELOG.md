@@ -10,6 +10,8 @@
 
 ### Добавлено
 
+- 2026-03-05 — **CLB-T024 accepted**: закрыт `DeliverSummaryJob` для отправки саммари хосту в Telegram. Реализован `app/jobs/deliver_summary_job.rb` (CallSummary → Room → host lookup, формат `📝 Meeting Summary: ...`, skip+log без host/telegram_id), добавлены тесты `test/jobs/deliver_summary_job_test.rb` (host send, no host skip, no telegram_id skip). Проверка в Docker: `test/jobs/deliver_summary_job_test.rb` + `test/controllers/api/summaries_controller_test.rb` — 7 runs, 31 assertions, 0 failures.
+
 - 2026-03-05 — **CLB-T025 accepted**: закрыт Python Agent STT pipeline. Добавлены `agent/agent.py` (entrypoint `callsbot-ai`, `AutoSubscribe.AUDIO_ONLY`, host/ai_enabled check через `check_room_info`), `agent/stt_buffer.py`, `agent/api_client.py` (retry 3 attempts, exponential backoff 1s/2s), unit-тесты `agent/tests/test_stt_buffer.py` и `agent/tests/test_api_client.py`; обновлены `agent/.env.example` и `agent/requirements.txt`. Выполнен Docker runtime smoke `python -m agent dev` — worker успешно зарегистрирован в LiveKit.
 
 - 2026-03-05 — **CLB-T023 accepted**: закрыт endpoint `POST /api/summaries` для приёма саммари от Python-агента. Реализованы internal auth (`X-Internal-Secret`), idempotent `find_or_create_by` + `RecordNotUnique` fallback, статусы 201/200/401/404, enqueue `DeliverSummaryJob` только при первом создании, покрытие интеграционными тестами.

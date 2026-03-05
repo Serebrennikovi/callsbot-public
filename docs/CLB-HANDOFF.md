@@ -4,7 +4,7 @@
 **Статус:** Setup
 **Архитектура:** см. [CLB-architecture.md](CLB-architecture.md)
 **История:** см. [CLB-CHANGELOG.md](CLB-CHANGELOG.md)
-**Последнее обновление:** 2026-03-05 — CLB-T025 ACCEPTED ✅ (задача закрыта, синхронизированы HANDOFF/спеки/CHANGELOG)
+**Последнее обновление:** 2026-03-05 — CLB-T024 ACCEPTED ✅ (задача закрыта, синхронизированы HANDOFF/спеки/CHANGELOG)
 
 ---
 
@@ -67,6 +67,7 @@
 
 | Задача | Описание | Дата |
 |--------|----------|------|
+| CLB-T024 | DeliverSummaryJob: отправка meeting summary хосту в Telegram, skip+log для no-host/no-telegram_id, job tests (3 сценария), Docker test run (7 runs, 31 assertions) | 2026-03-05 |
 | CLB-T025 | Python Agent STT pipeline: entrypoint `callsbot-ai`, `SttBuffer`, `check_room_info` retry, unit tests, Docker runtime smoke (`python -m agent dev`) | 2026-03-05 |
 | CLB-T023 | POST /api/summaries: internal auth + idempotent upsert + enqueue DeliverSummaryJob only on create + tests (201/200/401/404) | 2026-03-05 |
 | CLB-T022 | GET /api/rooms/:room_name/info (internal endpoint + reusable authenticate_internal! + tests) | 2026-03-05 |
@@ -156,7 +157,7 @@
 | ~~[CLB-T021](3.%20tasks/Done/S03/CLB-T021_s03_call_summaries_migration_done.md)~~ | ~~Миграция call_summaries + модель CallSummary (unique index на room_id)~~ | S | T001 | ✅ 2026-03-05 |
 | ~~[CLB-T022](3.%20tasks/Done/S03/CLB-T022_s03_rooms_info_endpoint_done.md)~~ | ~~GET /api/rooms/:room_name/info — internal endpoint для агента~~ | S | T001, T004 | ✅ 2026-03-05 |
 | ~~[CLB-T023](3.%20tasks/Done/S03/CLB-T023_s03_summaries_controller_done.md)~~ | ~~Api::SummariesController — POST /api/summaries (idempotent upsert)~~ | M | T021, T022 | ✅ 2026-03-05 |
-| [CLB-T024](3.%20tasks/S03/CLB-T024_s03_deliver_summary_job.md) | DeliverSummaryJob — отправка саммари хосту в Telegram | S | T023, T013 | `draft` |
+| ~~[CLB-T024](3.%20tasks/Done/S03/CLB-T024_s03_deliver_summary_job_done.md)~~ | ~~DeliverSummaryJob — отправка саммари хосту в Telegram~~ | S | T023, T013 | ✅ 2026-03-05 |
 | ~~[CLB-T025](3.%20tasks/Done/S03/CLB-T025_s03_python_agent_stt_done.md)~~ | ~~Python Agent: STT pipeline (Whisper, SttBuffer, check_room_info)~~ | M | T020 | ✅ 2026-03-05 |
 | [CLB-T026](3.%20tasks/S03/CLB-T026_s03_python_agent_realtime.md) | Python Agent: Realtime mode + speaking toggle (data messages) | M | T025 | `draft` |
 | [CLB-T027](3.%20tasks/S03/CLB-T027_s03_python_agent_summary.md) | Python Agent: генерация саммари (GPT-4o) + POST в Rails (retry) | M | T025, T023 | `draft` |
@@ -254,4 +255,4 @@ docker compose run --rm -e RAILS_ENV=test app bin/rails test
 
 ---
 
-_Последнее обновление: 2026-03-05 (CLB-T025 accepted — Python Agent STT pipeline done)_
+_Последнее обновление: 2026-03-05 (CLB-T024 accepted — DeliverSummaryJob done)_
