@@ -9,6 +9,7 @@ class RoomsController < ApplicationController
 
   def create
     room_name = "room_#{SecureRandom.alphanumeric(12)}"
+    host_secret = SecureRandom.alphanumeric(16)
     livekit_room_created = false
 
     begin
@@ -21,10 +22,16 @@ class RoomsController < ApplicationController
       return render :new, status: :unprocessable_entity
     end
 
-    @room = Room.new(room_name: room_name, topic: room_params[:topic], status: "active")
+    @room = Room.new(
+      room_name: room_name,
+      topic: room_params[:topic],
+      status: "active",
+      host_secret: host_secret
+    )
 
     if @room.save
-      redirect_to room_path(@room.room_name)
+      # Web creator becomes room host via host_secret in URL query param.
+      redirect_to room_path(@room.room_name, hs: @room.host_secret)
     else
       # Compensation: delete LiveKit room if DB save fails
       if livekit_room_created

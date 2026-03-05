@@ -42,7 +42,7 @@ class RoomsControllerTest < ActionDispatch::IntegrationTest
   end
 
   # POST /rooms
-  test "create creates room and redirects to show" do
+  test "create creates room with host_secret and redirects with hs param" do
     mock_livekit = Minitest::Mock.new
     mock_room_data = OpenStruct.new(name: "room_abc123", sid: "RM_123")
     mock_livekit.expect :create_room, mock_room_data, [ String ], empty_timeout: 300
@@ -54,13 +54,15 @@ class RoomsControllerTest < ActionDispatch::IntegrationTest
     end
 
     room = Room.last
-    assert_redirected_to room_path(room.room_name)
+    assert_redirected_to room_path(room.room_name, hs: room.host_secret)
     assert_equal "Test Topic", room.topic
     assert_equal "active", room.status
     assert room.room_name.start_with?("room_")
+    assert_not_nil room.host_secret
+    assert_equal 16, room.host_secret.length
   end
 
-  test "create without topic still works" do
+  test "create without topic still creates host_secret" do
     mock_livekit = Minitest::Mock.new
     mock_room_data = OpenStruct.new(name: "room_abc123", sid: "RM_123")
     mock_livekit.expect :create_room, mock_room_data, [ String ], empty_timeout: 300
@@ -72,8 +74,10 @@ class RoomsControllerTest < ActionDispatch::IntegrationTest
     end
 
     room = Room.last
-    assert_redirected_to room_path(room.room_name)
+    assert_redirected_to room_path(room.room_name, hs: room.host_secret)
     assert_nil room.topic
+    assert_not_nil room.host_secret
+    assert_equal 16, room.host_secret.length
   end
 
   test "create shows error when LiveKit returns error" do

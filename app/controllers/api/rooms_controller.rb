@@ -17,7 +17,7 @@ module Api
       end
 
       render json: {
-        has_host: room.host_id.present?,
+        has_host: host_present?(room),
         ai_enabled: room.ai_enabled,
         room_name: room.room_name
       }
@@ -109,10 +109,9 @@ module Api
         return render json: { error: "Room not found" }, status: :not_found
       end
 
-      # Host auth: TG rooms (with host_id) require host_secret; S01 legacy rooms allow anyone
-      if room.host_id.present?
-        unless room.host_secret.present? &&
-               ActiveSupport::SecurityUtils.secure_compare(params[:host_secret].to_s, room.host_secret)
+      # Auth room-ending for any room that has host_secret (TG and web-hosted rooms).
+      if room.host_secret.present?
+        unless ActiveSupport::SecurityUtils.secure_compare(params[:host_secret].to_s, room.host_secret)
           return render json: { error: "Unauthorized" }, status: :unauthorized
         end
       end
@@ -143,6 +142,10 @@ module Api
         name.length >= NAME_MIN_LENGTH &&
         name.length <= NAME_MAX_LENGTH &&
         name.match?(NAME_REGEX)
+    end
+
+    def host_present?(room)
+      room.host_id.present? || room.host_secret.present?
     end
   end
 end

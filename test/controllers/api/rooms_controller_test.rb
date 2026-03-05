@@ -32,6 +32,14 @@ class Api::RoomsControllerTest < ActionDispatch::IntegrationTest
       host_secret: "correct_host_secret",
       ai_enabled: true
     )
+
+    # Web-hosted room — no host_id, but host_secret is present
+    @web_hosted_room = Room.create!(
+      room_name: "room_web_host123",
+      status: "active",
+      host_secret: "web_host_secret",
+      ai_enabled: true
+    )
   end
 
   teardown do
@@ -67,6 +75,18 @@ class Api::RoomsControllerTest < ActionDispatch::IntegrationTest
     assert_equal true, json["has_host"]
     assert_equal true, json["ai_enabled"]
     assert_equal @host_room.room_name, json["room_name"]
+  end
+
+  test "info returns 200 with has_host true for room with host_secret only" do
+    get info_api_room_path(@web_hosted_room.room_name),
+        headers: { "X-Internal-Secret" => "test_internal_secret" },
+        as: :json
+
+    assert_response :success
+    json = JSON.parse(response.body)
+    assert_equal true, json["has_host"]
+    assert_equal true, json["ai_enabled"]
+    assert_equal @web_hosted_room.room_name, json["room_name"]
   end
 
   test "info returns 401 with invalid internal secret" do
@@ -376,6 +396,30 @@ class Api::RoomsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Unauthorized", json["error"]
   end
 
+  test "destroy web-hosted room returns 401 without host_secret" do
+    delete api_room_path(@web_hosted_room.room_name), as: :json
+
+    assert_response :unauthorized
+    json = JSON.parse(response.body)
+    assert_equal "Unauthorized", json["error"]
+  end
+
+  test "destroy web-hosted room succeeds with correct host_secret" do
+    mock_livekit = Minitest::Mock.new
+    mock_livekit.expect :delete_room, OpenStruct.new, [ @web_hosted_room.room_name ]
+
+    LivekitService.stub :instance, mock_livekit do
+      delete api_room_path(@web_hosted_room.room_name),
+             params: { host_secret: "web_host_secret" },
+             as: :json
+
+      assert_response :success
+      json = JSON.parse(response.body)
+      assert_equal "ended", json["status"]
+    end
+    mock_livekit.verify
+  end
+
   test "destroy S01 legacy room (no host_id) succeeds without auth" do
     mock_livekit = Minitest::Mock.new
     mock_livekit.expect :delete_room, OpenStruct.new, [ @room.room_name ]
@@ -426,6 +470,25 @@ class Api::RoomsControllerTest < ActionDispatch::IntegrationTest
       json = JSON.parse(response.body)
       assert_equal false, json["is_host"]
       assert json["identity"].start_with?("guest_")
+    end
+    mock_livekit.verify
+  end
+
+  test "token with correct host_secret on web-hosted room returns is_host: true" do
+    mock_livekit = Minitest::Mock.new
+    mock_room_data = OpenStruct.new(name: @web_hosted_room.room_name, sid: "RM_789")
+    mock_livekit.expect :create_room, mock_room_data, [ @web_hosted_room.room_name ], empty_timeout: 300
+    mock_livekit.expect :generate_token, "web.host.jwt.token", [ @web_hosted_room.room_name, String, "Web Host" ], room_admin: true
+
+    LivekitService.stub :instance, mock_livekit do
+      post token_api_room_path(@web_hosted_room.room_name),
+           params: { name: "Web Host", host_secret: "web_host_secret" },
+           as: :json
+
+      assert_response :success
+      json = JSON.parse(response.body)
+      assert_equal true, json["is_host"]
+      assert json["identity"].start_with?("host_")
     end
     mock_livekit.verify
   end

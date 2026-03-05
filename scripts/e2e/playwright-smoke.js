@@ -174,6 +174,12 @@ async function runAttempt(outputPath, attempt, totalAttempts) {
     await page.waitForTimeout(5000);
     await shot("03_after_join");
 
+    // Host flow must expose AI control in control bar.
+    const aiControl = page.locator(
+      'button:has-text("AI Off"), button:has-text("AI On"), button:has-text("AI ...")'
+    );
+    await aiControl.first().waitFor({ timeout: NAV_TIMEOUT_MS });
+
     const bodyText = await page.locator("body").innerText();
     if (bodyText.includes("Something went wrong")) {
       throw new Error("ErrorBoundary fallback is rendered on room page");
