@@ -804,7 +804,7 @@ INTERNAL_SECRET=...
 | CLB-T024 | [CLB-T024_s03_deliver_summary_job_done.md](../3.%20tasks/Done/S03/CLB-T024_s03_deliver_summary_job_done.md) | `DeliverSummaryJob` в Telegram | ✅ done (2026-03-05) |
 | CLB-T025 | [CLB-T025_s03_python_agent_stt_done.md](../3.%20tasks/Done/S03/CLB-T025_s03_python_agent_stt_done.md) | Python Agent STT pipeline | ✅ done (2026-03-05) |
 | CLB-T026 | [CLB-T026_s03_python_agent_realtime_done.md](../3.%20tasks/Done/S03/CLB-T026_s03_python_agent_realtime_done.md) | Python Agent Realtime mode + speaking toggle | ✅ done (2026-03-05) |
-| CLB-T027 | [CLB-T027_s03_python_agent_summary.md](../3.%20tasks/S03/CLB-T027_s03_python_agent_summary.md) | Генерация саммари + POST в Rails (retry) | `draft` |
+| CLB-T027 | [CLB-T027_s03_python_agent_summary_done.md](../3.%20tasks/Done/S03/CLB-T027_s03_python_agent_summary_done.md) | Генерация саммари + POST в Rails (retry) | ✅ done (2026-03-05) |
 | CLB-T028 | [CLB-T028_s03_ai_voice_toggle_ui.md](../3.%20tasks/S03/CLB-T028_s03_ai_voice_toggle_ui.md) | React UI: кнопка AI Voice (host-only) | `draft` |
 | CLB-T029 | [CLB-T029_s03_integration_tests.md](../3.%20tasks/S03/CLB-T029_s03_integration_tests.md) | Интеграционные тесты S03 (Rails + Python full flow) | `draft` |
 
@@ -824,11 +824,11 @@ INTERNAL_SECRET=...
 - [x] Агент отвечает голосом через OpenAI Realtime (когда speaking enabled)
 - [x] При выключении speaking — `conversation_history` (ответы агента) извлекается и добавляется в SttBuffer
 - [x] При выключении speaking — Realtime session закрывается, STT продолжает
-- [ ] При завершении — STT buffer (включая Realtime history) → саммари через GPT-4o
-- [ ] При завершении — полный транскрипт сохраняется в `call_summaries.transcript_text`
-- [ ] Саммари не генерируется для пустых звонков (пустой транскрипт)
-- [ ] `post_summary` отправляет и summary_text, и transcript_text
-- [ ] `post_summary` с application-level retry (3 попытки, exponential backoff, ретраит 5xx)
+- [x] При завершении — STT buffer (включая Realtime history) → саммари через GPT-4o
+- [x] При завершении — полный транскрипт сохраняется в `call_summaries.transcript_text`
+- [x] Саммари не генерируется для пустых звонков (пустой транскрипт)
+- [x] `post_summary` отправляет и summary_text, и transcript_text
+- [x] `post_summary` с application-level retry (3 попытки, exponential backoff, ретраит 5xx)
 - [x] POST /api/summaries: idempotent (find_or_create_by, unique constraint)
 - [x] DeliverSummaryJob: отправка саммари хосту в Telegram
 - [ ] React: кнопка «AI Voice» **только для хоста** и только если `ai_enabled: true`
@@ -839,7 +839,7 @@ INTERNAL_SECRET=...
 - [ ] React: UI отражает состояние по подтверждению от агента
 - [ ] Agent запускается через `python -m agent dev` локально
 - [ ] Systemd unit файл для продакшена — вынесен в «Deploy на VPS»
-- [ ] Использует `openai >= 1.0` API
+- [x] Использует `openai >= 1.0` API
 - [x] SttBuffer.get_transcript(max_chars=20000) для Realtime injection (полный — для саммари)
 
 ---

@@ -313,6 +313,67 @@ class AgentRealtimeTest(unittest.TestCase):
         self.assertFalse(payload["enabled"])
         self.assertEqual(payload["error"], agent_module.AI_UNAVAILABLE_MESSAGE)
 
+    def test_shutdown_stops_realtime_generates_and_posts_summary(self):
+        agent = self.make_agent()
+        agent.realtime_session = object()
+        agent.stt_buffer.append(text="Discussed launch plan", speaker="Host")
+        stop_calls = []
+        posted_payload = {}
+
+        async def fake_stop():
+            stop_calls.append("stop")
+            agent.realtime_session = None
+            return True
+
+        async def fake_generate(transcript):
+            self.assertIn("Discussed launch plan", transcript)
+            return "Summary text"
+
+        async def fake_post(room_name, summary_text, transcript_text, api_url, secret):
+            posted_payload.update(
+                {
+                    "room_name": room_name,
+                    "summary_text": summary_text,
+                    "transcript_text": transcript_text,
+                    "api_url": api_url,
+                    "secret": secret,
+                }
+            )
+
+        with patch.object(agent, "stop_realtime", new=fake_stop):
+            with patch.object(agent_module, "generate_summary", new=fake_generate):
+                with patch.object(agent_module, "post_summary", new=fake_post):
+                    with patch.dict(
+                        "os.environ",
+                        {"RAILS_API_URL": "http://rails.example", "INTERNAL_SECRET": "abc123"},
+                        clear=False,
+                    ):
+                        self.run_async(agent._on_shutdown())
+
+        self.assertEqual(stop_calls, ["stop"])
+        self.assertEqual(posted_payload["room_name"], "room-1")
+        self.assertEqual(posted_payload["summary_text"], "Summary text")
+        self.assertIn("Discussed launch plan", posted_payload["transcript_text"])
+        self.assertEqual(posted_payload["api_url"], "http://rails.example")
+        self.assertEqual(posted_payload["secret"], "abc123")
+
+    def test_shutdown_skips_summary_when_transcript_is_empty(self):
+        agent = self.make_agent()
+        calls = []
+
+        async def fake_generate(_transcript):
+            calls.append("generate")
+            return "unused"
+
+        async def fake_post(*_args, **_kwargs):
+            calls.append("post")
+
+        with patch.object(agent_module, "generate_summary", new=fake_generate):
+            with patch.object(agent_module, "post_summary", new=fake_post):
+                self.run_async(agent._on_shutdown())
+
+        self.assertEqual(calls, [])
+
 
 if __name__ == "__main__":
     unittest.main()

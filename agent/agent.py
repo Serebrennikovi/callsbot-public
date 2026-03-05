@@ -15,13 +15,15 @@ from livekit.agents.voice import AgentSession
 from livekit.plugins import openai as lk_openai
 from livekit.plugins import silero
 
-from .api_client import check_room_info
+from .api_client import check_room_info, post_summary
 from .stt_buffer import SttBuffer
+from .summary import generate_summary
 
 LOGGER = logging.getLogger("callsbot.agent")
 
 AGENT_NAME = "callsbot-ai"
 AI_UNAVAILABLE_MESSAGE = "AI unavailable, please try again later"
+SHUTDOWN_TIMEOUT_SECONDS = 60
 
 SYSTEM_PROMPT_TEMPLATE = """You are a helpful meeting assistant in a video call.
 Your name is CallsBot AI.
@@ -217,10 +219,56 @@ class CallsBotAgent:
 
     async def _on_shutdown(self, *_: Any, **__: Any) -> None:
         self._running = False
-        await self.stop_realtime()
+        try:
+            await asyncio.wait_for(
+                self._run_shutdown_summary_pipeline(),
+                timeout=SHUTDOWN_TIMEOUT_SECONDS,
+            )
+        except asyncio.TimeoutError:
+            LOGGER.error(
+                "Shutdown callback timed out after %ss for room=%s",
+                SHUTDOWN_TIMEOUT_SECONDS,
+                self.ctx.room.name,
+            )
+        except Exception as error:
+            LOGGER.exception(
+                "Shutdown callback failed for room=%s: %s",
+                self.ctx.room.name,
+                error,
+            )
+
+    async def _run_shutdown_summary_pipeline(self) -> None:
+        if self.realtime_session is not None:
+            await self.stop_realtime()
+
         for task in list(self._audio_tasks):
             task.cancel()
         await asyncio.gather(*self._audio_tasks, return_exceptions=True)
+
+        full_transcript = self.stt_buffer.get_transcript(max_chars=0).strip()
+        if not full_transcript:
+            LOGGER.info(
+                "Skipping summary generation for room=%s (empty transcript)",
+                self.ctx.room.name,
+            )
+            return
+
+        summary_text = await generate_summary(full_transcript)
+        if not summary_text:
+            LOGGER.info(
+                "Skipping summary delivery for room=%s (summary empty)",
+                self.ctx.room.name,
+            )
+            return
+
+        await post_summary(
+            room_name=self.ctx.room.name,
+            summary_text=summary_text,
+            transcript_text=full_transcript,
+            api_url=os.getenv("RAILS_API_URL", "http://127.0.0.1:3000"),
+            secret=os.getenv("INTERNAL_SECRET", ""),
+        )
+        LOGGER.info("Summary posted to Rails API for room=%s", self.ctx.room.name)
 
     async def _on_track_subscribed(self, *args: Any, **kwargs: Any) -> None:
         track = kwargs.get("track")

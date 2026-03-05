@@ -1,8 +1,8 @@
 # Задача: Python Agent — генерация саммари + api_client (POST)
 
 **ID:** CLB-T027
-**Спецификация:** [CLB-S03_ai_agent.md](../2.%20specifications/CLB-S03_ai_agent.md)
-**Статус:** draft
+**Спецификация:** docs/2. specifications/CLB-S03_ai_agent.md
+**Статус:** done
 **Приоритет:** P0
 **Размер:** M
 **Зависит от:** CLB-T025 (STT pipeline), CLB-T023 (SummariesController)
