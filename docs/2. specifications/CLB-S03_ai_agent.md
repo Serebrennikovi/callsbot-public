@@ -803,7 +803,7 @@ INTERNAL_SECRET=...
 | CLB-T023 | [CLB-T023_s03_summaries_controller_done.md](../3.%20tasks/Done/S03/CLB-T023_s03_summaries_controller_done.md) | `POST /api/summaries` (idempotent upsert) | ✅ done (2026-03-05) |
 | CLB-T024 | [CLB-T024_s03_deliver_summary_job_done.md](../3.%20tasks/Done/S03/CLB-T024_s03_deliver_summary_job_done.md) | `DeliverSummaryJob` в Telegram | ✅ done (2026-03-05) |
 | CLB-T025 | [CLB-T025_s03_python_agent_stt_done.md](../3.%20tasks/Done/S03/CLB-T025_s03_python_agent_stt_done.md) | Python Agent STT pipeline | ✅ done (2026-03-05) |
-| CLB-T026 | [CLB-T026_s03_python_agent_realtime.md](../3.%20tasks/S03/CLB-T026_s03_python_agent_realtime.md) | Python Agent Realtime mode + speaking toggle | `draft` |
+| CLB-T026 | [CLB-T026_s03_python_agent_realtime_done.md](../3.%20tasks/Done/S03/CLB-T026_s03_python_agent_realtime_done.md) | Python Agent Realtime mode + speaking toggle | ✅ done (2026-03-05) |
 | CLB-T027 | [CLB-T027_s03_python_agent_summary.md](../3.%20tasks/S03/CLB-T027_s03_python_agent_summary.md) | Генерация саммари + POST в Rails (retry) | `draft` |
 | CLB-T028 | [CLB-T028_s03_ai_voice_toggle_ui.md](../3.%20tasks/S03/CLB-T028_s03_ai_voice_toggle_ui.md) | React UI: кнопка AI Voice (host-only) | `draft` |
 | CLB-T029 | [CLB-T029_s03_integration_tests.md](../3.%20tasks/S03/CLB-T029_s03_integration_tests.md) | Интеграционные тесты S03 (Rails + Python full flow) | `draft` |
@@ -818,12 +818,12 @@ INTERNAL_SECRET=...
 - [ ] Агент НЕ подключается к анонимным комнатам (без host_id) и комнатам с ai_enabled=false
 - [ ] **STT Mode:** Whisper STT транскрибирует аудио всех участников в SttBuffer
 - [ ] Агент молчит по умолчанию (Realtime session не запущена)
-- [ ] Data message `set_ai_speaking` **от хоста** → запуск/остановка Realtime session
-- [ ] Агент проверяет `test-token` перед toggle
-- [ ] **Realtime Mode:** при включении speaking — STT-транскрипт инжектится как контекст
-- [ ] Агент отвечает голосом через OpenAI Realtime (когда speaking enabled)
-- [ ] При выключении speaking — `conversation_history` (ответы агента) извлекается и добавляется в SttBuffer
-- [ ] При выключении speaking — Realtime session закрывается, STT продолжает
+- [x] Data message `set_ai_speaking` **от хоста** → запуск/остановка Realtime session
+- [x] Агент проверяет `test-token` перед toggle
+- [x] **Realtime Mode:** при включении speaking — STT-транскрипт инжектится как контекст
+- [x] Агент отвечает голосом через OpenAI Realtime (когда speaking enabled)
+- [x] При выключении speaking — `conversation_history` (ответы агента) извлекается и добавляется в SttBuffer
+- [x] При выключении speaking — Realtime session закрывается, STT продолжает
 - [ ] При завершении — STT buffer (включая Realtime history) → саммари через GPT-4o
 - [ ] При завершении — полный транскрипт сохраняется в `call_summaries.transcript_text`
 - [ ] Саммари не генерируется для пустых звонков (пустой транскрипт)
@@ -840,7 +840,7 @@ INTERNAL_SECRET=...
 - [ ] Agent запускается через `python -m agent dev` локально
 - [ ] Systemd unit файл для продакшена — вынесен в «Deploy на VPS»
 - [ ] Использует `openai >= 1.0` API
-- [ ] SttBuffer.get_transcript(max_chars=20000) для Realtime injection (полный — для саммари)
+- [x] SttBuffer.get_transcript(max_chars=20000) для Realtime injection (полный — для саммари)
 
 ---
 

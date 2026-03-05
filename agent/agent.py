@@ -1,16 +1,19 @@
-"""CallsBot AI agent entrypoint (STT mode)."""
+"""CallsBot AI agent entrypoint (STT + Realtime speaking mode)."""
 
 from __future__ import annotations
 
 import asyncio
 import inspect
+import json
 import logging
 import os
-from typing import Any, Awaitable, Callable, List, Optional
+from typing import Any, Awaitable, Callable, Dict, Iterable, List, Optional
 
 from livekit import rtc
 from livekit.agents import AutoSubscribe, JobContext, WorkerOptions, cli
+from livekit.agents.voice import AgentSession
 from livekit.plugins import openai as lk_openai
+from livekit.plugins import silero
 
 from .api_client import check_room_info
 from .stt_buffer import SttBuffer
@@ -18,6 +21,21 @@ from .stt_buffer import SttBuffer
 LOGGER = logging.getLogger("callsbot.agent")
 
 AGENT_NAME = "callsbot-ai"
+AI_UNAVAILABLE_MESSAGE = "AI unavailable, please try again later"
+
+SYSTEM_PROMPT_TEMPLATE = """You are a helpful meeting assistant in a video call.
+Your name is CallsBot AI.
+
+Here is the conversation transcript so far:
+{stt_transcript}
+
+Now you are joining the voice conversation. Rules:
+- Answer questions helpfully and concisely
+- Keep responses brief - this is a voice conversation
+- If you hear a question directed at you, respond
+- Do not interrupt or interject unless asked
+- You have context of the entire meeting from the transcript above
+"""
 
 
 def _maybe_await(result: Any) -> Awaitable[Any]:
@@ -55,6 +73,48 @@ def _participant_identity(participant: Any) -> str:
     return str(_safe_get(participant, "identity", "unknown"))
 
 
+def _extract_data_event(
+    args: Iterable[Any], kwargs: Dict[str, Any]
+) -> Dict[str, Optional[Any]]:
+    """Normalize data_received event payload across SDK variants."""
+
+    packet = kwargs.get("packet")
+    if packet is not None:
+        return {
+            "payload": _safe_get(packet, "data"),
+            "participant": _safe_get(packet, "participant"),
+            "topic": _safe_get(packet, "topic"),
+        }
+
+    if args:
+        if isinstance(args[0], (bytes, bytearray)):
+            return {
+                "payload": args[0],
+                "participant": args[1] if len(args) > 1 else kwargs.get("participant"),
+                "topic": kwargs.get("topic"),
+            }
+
+        first = args[0]
+        payload = _safe_get(first, "data")
+        participant = _safe_get(first, "participant")
+        topic = _safe_get(first, "topic")
+        if payload is not None:
+            return {"payload": payload, "participant": participant, "topic": topic}
+
+    return {
+        "payload": kwargs.get("data") or kwargs.get("payload"),
+        "participant": kwargs.get("participant"),
+        "topic": kwargs.get("topic"),
+    }
+
+
+def _is_room_admin(participant: Any) -> bool:
+    permissions = _safe_get(participant, "permissions")
+    return bool(
+        _safe_get(permissions, "room_admin") or _safe_get(permissions, "roomAdmin")
+    )
+
+
 def _extract_stt_text(event: Any) -> Optional[str]:
     text = _safe_get(event, "text")
     if isinstance(text, str) and text.strip():
@@ -86,12 +146,42 @@ def _is_final_stt_event(event: Any) -> bool:
     return _extract_stt_text(event) is not None
 
 
+def _extract_assistant_history_lines(history: Any) -> List[str]:
+    lines: List[str] = []
+    if history is None:
+        return lines
+
+    if isinstance(history, list):
+        for item in history:
+            role = str(_safe_get(item, "role", "")).lower()
+            if role != "assistant":
+                continue
+
+            content = _safe_get(item, "text") or _safe_get(item, "content")
+            if isinstance(content, str) and content.strip():
+                lines.append(content.strip())
+                continue
+
+            if isinstance(content, list):
+                joined: List[str] = []
+                for block in content:
+                    value = _safe_get(block, "text")
+                    if isinstance(value, str) and value.strip():
+                        joined.append(value.strip())
+                if joined:
+                    lines.append(" ".join(joined))
+
+    return lines
+
+
 class CallsBotAgent:
     def __init__(self, ctx: JobContext) -> None:
         self.ctx = ctx
         self.stt_buffer = SttBuffer()
         self.stt = lk_openai.STT(model=os.getenv("STT_MODEL", "whisper-1"))
+        self.realtime_session: Optional[AgentSession] = None
         self._audio_tasks: List[asyncio.Task[Any]] = []
+        self._realtime_lock: Optional[asyncio.Lock] = None
         self._running = True
 
     async def start(self) -> bool:
@@ -116,8 +206,9 @@ class CallsBotAgent:
             return False
 
         _register_event(self.ctx.room, "track_subscribed", self._on_track_subscribed)
+        _register_event(self.ctx.room, "data_received", self._on_data_received)
         _register_event(self.ctx, "shutdown", self._on_shutdown)
-        LOGGER.info("Agent connected to room=%s (STT mode)", self.ctx.room.name)
+        LOGGER.info("Agent connected to room=%s (STT-only mode)", self.ctx.room.name)
         return True
 
     async def wait(self) -> None:
@@ -126,6 +217,7 @@ class CallsBotAgent:
 
     async def _on_shutdown(self, *_: Any, **__: Any) -> None:
         self._running = False
+        await self.stop_realtime()
         for task in list(self._audio_tasks):
             task.cancel()
         await asyncio.gather(*self._audio_tasks, return_exceptions=True)
@@ -198,6 +290,146 @@ class CallsBotAgent:
             if reader_task is not None:
                 reader_task.cancel()
                 await asyncio.gather(reader_task, return_exceptions=True)
+
+    async def _on_data_received(self, *args: Any, **kwargs: Any) -> None:
+        event = _extract_data_event(args=args, kwargs=kwargs)
+        payload = event.get("payload")
+        participant = event.get("participant")
+
+        if not payload:
+            return
+
+        if not _is_room_admin(participant):
+            LOGGER.info("Ignoring data message from non-host participant")
+            return
+
+        try:
+            if isinstance(payload, str):
+                payload_bytes = payload.encode("utf-8")
+            else:
+                payload_bytes = bytes(payload)
+            message = json.loads(payload_bytes.decode("utf-8"))
+        except Exception:
+            LOGGER.warning("Ignoring invalid JSON data message")
+            return
+
+        if message.get("type") != "set_ai_speaking":
+            return
+
+        enabled = message.get("enabled")
+        if not isinstance(enabled, bool):
+            LOGGER.warning("Ignoring set_ai_speaking with non-boolean enabled=%r", enabled)
+            return
+
+        if enabled:
+            if self.realtime_session is None:
+                started = await self.start_realtime()
+                if not started:
+                    return
+            await self._publish_state(enabled=True)
+            return
+
+        if self.realtime_session is not None:
+            stopped = await self.stop_realtime()
+            if not stopped:
+                return
+        await self._publish_state(enabled=False)
+
+    async def start_realtime(self) -> bool:
+        lock = self._realtime_lock
+        if lock is None:
+            lock = asyncio.Lock()
+            self._realtime_lock = lock
+
+        async with lock:
+            if self.realtime_session is not None:
+                return True
+
+            try:
+                transcript = self.stt_buffer.get_transcript(max_chars=20000)
+                instructions = SYSTEM_PROMPT_TEMPLATE.format(stt_transcript=transcript)
+                realtime_model = lk_openai.realtime.RealtimeModel(
+                    voice=os.getenv("REALTIME_VOICE", "alloy"),
+                    temperature=float(os.getenv("REALTIME_TEMPERATURE", "0.8")),
+                    instructions=instructions,
+                    modalities=["text", "audio"],
+                )
+                self.realtime_session = AgentSession(
+                    llm=realtime_model,
+                    vad=silero.VAD.load(),
+                )
+
+                start_method = getattr(self.realtime_session, "start", None)
+                if not callable(start_method):
+                    raise RuntimeError("AgentSession.start is unavailable")
+
+                try:
+                    await _maybe_await(start_method(self.ctx.room, participant=None))
+                except TypeError:
+                    # SDK variant without participant parameter.
+                    await _maybe_await(start_method(self.ctx.room))
+
+                LOGGER.info("Realtime session started")
+                return True
+            except Exception as error:
+                LOGGER.exception("Failed to start realtime session: %s", error)
+                self.realtime_session = None
+                await self._publish_state(
+                    enabled=False,
+                    error=AI_UNAVAILABLE_MESSAGE,
+                )
+                return False
+
+    async def stop_realtime(self) -> bool:
+        lock = self._realtime_lock
+        if lock is None:
+            lock = asyncio.Lock()
+            self._realtime_lock = lock
+
+        async with lock:
+            if self.realtime_session is None:
+                return False
+
+            session = self.realtime_session
+            self.realtime_session = None
+
+            try:
+                close_method = getattr(session, "aclose", None) or getattr(
+                    session, "close", None
+                )
+                if callable(close_method):
+                    await _maybe_await(close_method())
+
+                history = getattr(session, "conversation_history", None)
+                report = getattr(session, "report", None)
+                if history is None and report is not None:
+                    history = _safe_get(report, "conversation_history")
+
+                for line in _extract_assistant_history_lines(history):
+                    self.stt_buffer.append(text=line, speaker="CallsBot AI")
+
+                LOGGER.info("Realtime session stopped; back to STT-only mode")
+                return True
+            except Exception as error:
+                LOGGER.exception("Failed to stop realtime session gracefully: %s", error)
+                return False
+
+    async def _publish_state(self, enabled: bool, error: Optional[str] = None) -> None:
+        payload: Dict[str, Any] = {"type": "ai_speaking_state", "enabled": enabled}
+        if error:
+            payload["error"] = error
+
+        data = json.dumps(payload).encode("utf-8")
+        publisher = self.ctx.room.local_participant
+        method = getattr(publisher, "publish_data", None)
+        if not callable(method):
+            return
+
+        try:
+            await _maybe_await(method(data))
+        except TypeError:
+            # Some SDK versions require keyword argument style.
+            await _maybe_await(method(payload=data))
 
 
 async def entrypoint(ctx: JobContext) -> None:
