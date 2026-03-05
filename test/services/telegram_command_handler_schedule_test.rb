@@ -252,7 +252,7 @@ class TelegramCommandHandlerScheduleTest < ActiveSupport::TestCase
 
     # claim_schedule_state uses GETDEL (atomic get+delete)
     REDIS.stub(:getdel, state_data.to_json) do
-      assert_difference ["Room.count", "ScheduledCall.count"], 1 do
+      assert_difference [ "Room.count", "ScheduledCall.count" ], 1 do
         @handler.handle_callback(cbq(data: "schedule:confirm", tg_id: user.telegram_id))
       end
     end
@@ -285,7 +285,7 @@ class TelegramCommandHandlerScheduleTest < ActiveSupport::TestCase
     }
 
     REDIS.stub(:getdel, state_data.to_json) do
-      assert_no_difference ["Room.count", "ScheduledCall.count"] do
+      assert_no_difference [ "Room.count", "ScheduledCall.count" ] do
         @handler.handle_callback(cbq(data: "schedule:confirm", tg_id: user.telegram_id))
       end
     end
@@ -321,7 +321,7 @@ class TelegramCommandHandlerScheduleTest < ActiveSupport::TestCase
 
     REDIS.stub(:getdel, state_data.to_json) do
       ScheduledCall.stub(:create!, ->(*) { raise ActiveRecord::RecordInvalid.new(ScheduledCall.new) }) do
-        assert_no_difference ["Room.count", "ScheduledCall.count"] do
+        assert_no_difference [ "Room.count", "ScheduledCall.count" ] do
           @handler.handle_callback(cbq(data: "schedule:confirm", tg_id: user.telegram_id))
         end
       end
@@ -332,7 +332,7 @@ class TelegramCommandHandlerScheduleTest < ActiveSupport::TestCase
 
   test "schedule:confirm does nothing when session expired (state_data nil)" do
     REDIS.stub(:getdel, nil) do
-      assert_no_difference ["Room.count", "ScheduledCall.count"] do
+      assert_no_difference [ "Room.count", "ScheduledCall.count" ] do
         @handler.handle_callback(cbq(data: "schedule:confirm"))
       end
     end
@@ -349,7 +349,7 @@ class TelegramCommandHandlerScheduleTest < ActiveSupport::TestCase
 
     # tg_id: 0 — no user with this id exists
     REDIS.stub(:getdel, state_data.to_json) do
-      assert_no_difference ["Room.count", "ScheduledCall.count"] do
+      assert_no_difference [ "Room.count", "ScheduledCall.count" ] do
         @handler.handle_callback(cbq(data: "schedule:confirm", tg_id: 0))
       end
     end
@@ -415,7 +415,7 @@ class TelegramCommandHandlerScheduleTest < ActiveSupport::TestCase
     REDIS.stub(:exists?, true) do
       REDIS.stub(:get, state_data.to_json) do
         REDIS.stub(:getdel, state_data.to_json) do
-          assert_difference ["Room.count", "ScheduledCall.count"], 1 do
+          assert_difference [ "Room.count", "ScheduledCall.count" ], 1 do
             @handler.handle(msg(text: "yes", tg_id: user.telegram_id))
           end
         end
@@ -436,7 +436,7 @@ class TelegramCommandHandlerScheduleTest < ActiveSupport::TestCase
     REDIS.stub(:exists?, true) do
       REDIS.stub(:get, state_data.to_json) do
         REDIS.stub(:getdel, state_data.to_json) do
-          assert_difference ["Room.count", "ScheduledCall.count"], 1 do
+          assert_difference [ "Room.count", "ScheduledCall.count" ], 1 do
             @handler.handle(msg(text: "YES", tg_id: user.telegram_id))
           end
         end
@@ -455,7 +455,7 @@ class TelegramCommandHandlerScheduleTest < ActiveSupport::TestCase
     REDIS.stub(:exists?, true) do
       REDIS.stub(:get, state_data.to_json) do
         REDIS.stub(:getdel, state_data.to_json) do
-          assert_difference ["Room.count", "ScheduledCall.count"], 1 do
+          assert_difference [ "Room.count", "ScheduledCall.count" ], 1 do
             @handler.handle(msg(text: "ok", tg_id: user.telegram_id))
           end
         end

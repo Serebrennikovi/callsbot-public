@@ -52,7 +52,7 @@ class RoomCleanupJobTest < ActiveSupport::TestCase
     # LiveKit returns this room (it exists)
     mock_service = Object.new
     lk_room = mock_livekit_room("room_active123")
-    mock_service.define_singleton_method(:list_rooms) { [lk_room] }
+    mock_service.define_singleton_method(:list_rooms) { [ lk_room ] }
 
     with_mock_livekit_service(mock_service) do
       RoomCleanupJob.perform_now
@@ -119,7 +119,7 @@ class RoomCleanupJobTest < ActiveSupport::TestCase
     # LiveKit only has room_active456
     mock_service = Object.new
     lk_room = mock_livekit_room("room_active456")
-    mock_service.define_singleton_method(:list_rooms) { [lk_room] }
+    mock_service.define_singleton_method(:list_rooms) { [ lk_room ] }
 
     with_mock_livekit_service(mock_service) do
       RoomCleanupJob.perform_now

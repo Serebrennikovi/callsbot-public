@@ -70,7 +70,7 @@ Rails.application.configure do
   # Kubernetes/Docker health probes often use HTTP, so we need to exclude these paths.
   config.ssl_options = {
     redirect: {
-      exclude: ->(request) { request.path.in?(["/up", "/health"]) }
+      exclude: ->(request) { request.path.in?([ "/up", "/health" ]) }
     }
   }
 
@@ -126,5 +126,5 @@ Rails.application.configure do
   # Skip DNS rebinding protection for health check endpoints.
   # Both /up (Rails default) and /health (custom) need to be accessible
   # by Kubernetes probes, load balancers, and monitoring systems.
-  config.host_authorization = { exclude: ->(request) { request.path.in?(["/up", "/health"]) } }
+  config.host_authorization = { exclude: ->(request) { request.path.in?([ "/up", "/health" ]) } }
 end

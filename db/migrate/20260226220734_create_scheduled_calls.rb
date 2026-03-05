@@ -10,6 +10,6 @@ class CreateScheduledCalls < ActiveRecord::Migration[7.2]
 
       t.timestamps
     end
-    add_index :scheduled_calls, [:scheduled_at, :reminder_sent]
+    add_index :scheduled_calls, [ :scheduled_at, :reminder_sent ]
   end
 end

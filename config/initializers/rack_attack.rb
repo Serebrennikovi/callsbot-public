@@ -69,12 +69,12 @@ class Rack::Attack
   # Trade-off: temporary loss of rate limiting protection vs complete service outage
   #
   self.blocklisted_responder = lambda do |request|
-    [ 503, {}, ["Service temporarily unavailable\n"]]
+    [ 503, {}, [ "Service temporarily unavailable\n" ] ]
   end
 
   self.throttled_responder = lambda do |request|
     Rails.logger.warn("[Rack::Attack] Throttled request: #{request.ip} #{request.request_method} #{request.path}")
-    [ 429, {}, ["Too Many Requests\n"]]
+    [ 429, {}, [ "Too Many Requests\n" ] ]
   end
 
   # Monitor Rack::Attack events for observability
