@@ -2,8 +2,9 @@ import React from 'react';
 import { useRoomContext } from '@livekit/components-react';
 import { useTrackToggle } from '@livekit/components-react';
 import { Track } from 'livekit-client';
+import AiVoiceToggle from './AiVoiceToggle';
 
-export default function CustomControlBar({ roomName, isHost, hostSecret, onDisconnected }) {
+export default function CustomControlBar({ roomName, isHost, aiEnabled, hostSecret, onDisconnected }) {
   const room = useRoomContext();
   const { enabled: micEnabled, toggle: toggleMic } = useTrackToggle({ source: Track.Source.Microphone });
   const { enabled: cameraEnabled, toggle: toggleCamera } = useTrackToggle({ source: Track.Source.Camera });
@@ -171,6 +172,8 @@ export default function CustomControlBar({ roomName, isHost, hostSecret, onDisco
             </>
           )}
         </button>
+
+        <AiVoiceToggle isHost={isHost} aiEnabled={aiEnabled} />
 
         {/* End for Everyone — host only */}
         {isHost && endError && (

@@ -4,7 +4,7 @@
 **Статус:** Setup
 **Архитектура:** см. [CLB-architecture.md](CLB-architecture.md)
 **История:** см. [CLB-CHANGELOG.md](CLB-CHANGELOG.md)
-**Последнее обновление:** 2026-03-05 — CLB-T027 ACCEPTED ✅ (задача закрыта, синхронизированы HANDOFF/спеки/CHANGELOG)
+**Последнее обновление:** 2026-03-05 — CLB-T028 ACCEPTED ✅ (задача закрыта, синхронизированы HANDOFF/спеки/CHANGELOG)
 
 ---
 
@@ -67,6 +67,7 @@
 
 | Задача | Описание | Дата |
 |--------|----------|------|
+| CLB-T028 | React AI Voice toggle UI: `AiVoiceToggle` (host button + guest indicator), reliable data message `set_ai_speaking`, ack `ai_speaking_state`, pending+5s timeout, `ai_enabled` prop flow (`/api/token` → RoomApp → VideoRoom → CustomControlBar) | 2026-03-05 |
 | CLB-T027 | Python Agent summary pipeline: `generate_summary()` via GPT-4o Chat Completions, shutdown callback (stop_realtime → full transcript → summary → POST), `post_summary()` with retry 1/2/4 on 5xx+connection errors, unit tests (`test_summary`, `test_api_client`, `test_agent_realtime`) | 2026-03-05 |
 | CLB-T026 | Python Agent Realtime mode: host-only `set_ai_speaking`, AgentSession start/stop, STT transcript injection (20k), `ai_speaking_state` broadcasts, error fallback, unit tests | 2026-03-05 |
 | CLB-T024 | DeliverSummaryJob: отправка meeting summary хосту в Telegram, skip+log для no-host/no-telegram_id, job tests (3 сценария), Docker test run (7 runs, 31 assertions) | 2026-03-05 |
@@ -163,7 +164,7 @@
 | ~~[CLB-T025](3.%20tasks/Done/S03/CLB-T025_s03_python_agent_stt_done.md)~~ | ~~Python Agent: STT pipeline (Whisper, SttBuffer, check_room_info)~~ | M | T020 | ✅ 2026-03-05 |
 | ~~[CLB-T026](3.%20tasks/Done/S03/CLB-T026_s03_python_agent_realtime_done.md)~~ | ~~Python Agent: Realtime mode + speaking toggle (data messages)~~ | M | T025 | ✅ 2026-03-05 |
 | ~~[CLB-T027](3.%20tasks/Done/S03/CLB-T027_s03_python_agent_summary_done.md)~~ | ~~Python Agent: генерация саммари (GPT-4o) + POST в Rails (retry)~~ | M | T025, T023 | ✅ 2026-03-05 |
-| [CLB-T028](3.%20tasks/S03/CLB-T028_s03_ai_voice_toggle_ui.md) | React: кнопка AI Voice toggle в CustomControlBar (host-only) | S | T007, T018 | `draft` |
+| ~~[CLB-T028](3.%20tasks/Done/S03/CLB-T028_s03_ai_voice_toggle_ui_done.md)~~ | ~~React: кнопка AI Voice toggle в CustomControlBar (host-only)~~ | S | T007, T018 | ✅ 2026-03-05 |
 | [CLB-T029](3.%20tasks/S03/CLB-T029_s03_integration_tests.md) | Интеграционные тесты S03 (Rails + Python, full flow) | M | T020–T028 | `draft` |
 
 ---
@@ -257,4 +258,4 @@ docker compose run --rm -e RAILS_ENV=test app bin/rails test
 
 ---
 
-_Последнее обновление: 2026-03-05 (CLB-T027 accepted — Python Agent summary pipeline done)_
+_Последнее обновление: 2026-03-05 (CLB-T028 accepted — React AI Voice toggle UI done)_

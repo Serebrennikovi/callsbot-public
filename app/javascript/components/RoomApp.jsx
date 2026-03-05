@@ -10,9 +10,10 @@ export default function RoomApp({ roomName, wsUrl, tokenUrl, hostSecret }) {
     token: null,
     error: null,
     isHost: false,
+    aiEnabled: true,
   });
 
-  const { status, token, error, isHost } = roomState;
+  const { status, token, error, isHost, aiEnabled } = roomState;
 
   const handleJoin = async (name) => {
     // HIGH FIX: Guard against double-click creating duplicate tokens
@@ -22,7 +23,7 @@ export default function RoomApp({ roomName, wsUrl, tokenUrl, hostSecret }) {
       return;
     }
 
-    setRoomState({ status: 'joining', token: null, error: null });
+    setRoomState({ status: 'joining', token: null, error: null, isHost: false, aiEnabled: true });
 
     try {
       // Create AbortController with 30-second timeout for fetch request
@@ -62,8 +63,14 @@ export default function RoomApp({ roomName, wsUrl, tokenUrl, hostSecret }) {
         }
 
         const data = await response.json();
-        // Atomic state update: set token, isHost and status together
-        setRoomState({ status: 'connected', token: data.token, error: null, isHost: !!data.is_host });
+        // Atomic state update: set token, isHost, aiEnabled and status together
+        setRoomState({
+          status: 'connected',
+          token: data.token,
+          error: null,
+          isHost: !!data.is_host,
+          aiEnabled: data.ai_enabled !== false,
+        });
       } catch (fetchErr) {
         clearTimeout(timeoutId);
         // Check if error is AbortError (timeout)
@@ -74,7 +81,13 @@ export default function RoomApp({ roomName, wsUrl, tokenUrl, hostSecret }) {
       }
     } catch (err) {
       const errorMessage = err?.message || String(err) || 'Failed to connect to room';
-      setRoomState({ status: 'error', token: null, error: errorMessage });
+      setRoomState({
+        status: 'error',
+        token: null,
+        error: errorMessage,
+        isHost: false,
+        aiEnabled: true,
+      });
     }
   };
 
@@ -83,12 +96,24 @@ export default function RoomApp({ roomName, wsUrl, tokenUrl, hostSecret }) {
     // connection drop, SDK retry fail. Prevent duplicate state updates.
     if (status === 'ended') return;
 
-    setRoomState({ status: 'ended', token: null, error: null });
+    setRoomState({
+      status: 'ended',
+      token: null,
+      error: null,
+      isHost: false,
+      aiEnabled: true,
+    });
   };
 
   const handleError = (err) => {
     const errorMessage = err?.message || String(err) || 'An error occurred during the call';
-    setRoomState({ status: 'error', token: null, error: errorMessage });
+    setRoomState({
+      status: 'error',
+      token: null,
+      error: errorMessage,
+      isHost: false,
+      aiEnabled: true,
+    });
   };
 
   const handleReconnecting = () => {
@@ -102,7 +127,7 @@ export default function RoomApp({ roomName, wsUrl, tokenUrl, hostSecret }) {
   };
 
   const handleRetry = () => {
-    setRoomState({ status: 'idle', token: null, error: null });
+    setRoomState({ status: 'idle', token: null, error: null, isHost: false, aiEnabled: true });
   };
 
   // Render based on status
@@ -184,6 +209,7 @@ export default function RoomApp({ roomName, wsUrl, tokenUrl, hostSecret }) {
         token={token}
         roomName={roomName}
         isHost={isHost}
+        aiEnabled={aiEnabled}
         hostSecret={hostSecret}
         onDisconnected={handleDisconnected}
         onError={handleError}
