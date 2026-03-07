@@ -4,7 +4,7 @@
 **Статус:** Setup
 **Архитектура:** см. [CLB-architecture.md](CLB-architecture.md)
 **История:** см. [CLB-CHANGELOG.md](CLB-CHANGELOG.md)
-**Последнее обновление:** 2026-03-05 — CLB-T029 ACCEPTED ✅ (задача закрыта, синхронизированы HANDOFF/спеки/CHANGELOG)
+**Последнее обновление:** 2026-03-07 — CLB-T029 follow-up ✅ (закрыты high gaps review #2 в integration tests, синхронизированы HANDOFF/CHANGELOG/task done-file)
 
 ---
 
@@ -67,7 +67,7 @@
 
 | Задача | Описание | Дата |
 |--------|----------|------|
-| CLB-T029 | Интеграционные тесты S03: `test/integration/summaries_flow_test.rb` (full flow/idempotency/401/404) + `agent/tests/test_integration.py` (empty call, retry 500→201, skip anonymous/private room) | 2026-03-05 |
+| CLB-T029 | Интеграционные тесты S03: `test/integration/summaries_flow_test.rb` (full flow/idempotency/401/404 + response JSON id) + `agent/tests/test_integration.py` (13 tests: retry, skip, realtime-shutdown, summary-timeout fallback, shutdown-timeout, audio_tasks cleanup, start/shutdown handler registration) | 2026-03-07 |
 | CLB-T028 | React AI Voice toggle UI: `AiVoiceToggle` (host button + guest indicator), reliable data message `set_ai_speaking`, ack `ai_speaking_state`, pending+5s timeout, `ai_enabled` prop flow (`/api/token` → RoomApp → VideoRoom → CustomControlBar) | 2026-03-05 |
 | CLB-T027 | Python Agent summary pipeline: `generate_summary()` via GPT-4o Chat Completions, shutdown callback (stop_realtime → full transcript → summary → POST), `post_summary()` with retry 1/2/4 on 5xx+connection errors, unit tests (`test_summary`, `test_api_client`, `test_agent_realtime`) | 2026-03-05 |
 | CLB-T026 | Python Agent Realtime mode: host-only `set_ai_speaking`, AgentSession start/stop, STT transcript injection (20k), `ai_speaking_state` broadcasts, error fallback, unit tests | 2026-03-05 |

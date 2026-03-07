@@ -73,17 +73,8 @@ class FakeAsyncClient:
         return result
 
 
-class CheckRoomInfoTest(unittest.TestCase):
-    def run_async(self, coro):
-        loop = asyncio.new_event_loop()
-        try:
-            asyncio.set_event_loop(loop)
-            return loop.run_until_complete(coro)
-        finally:
-            asyncio.set_event_loop(None)
-            loop.close()
-
-    def test_success_returns_payload(self):
+class CheckRoomInfoTest(unittest.IsolatedAsyncioTestCase):
+    async def test_success_returns_payload(self):
         fake_client = FakeAsyncClient(
             get_results=[FakeResponse(200, {"has_host": True, "ai_enabled": True})]
         )
@@ -94,19 +85,17 @@ class CheckRoomInfoTest(unittest.TestCase):
 
         with patch("agent.api_client.httpx.AsyncClient", return_value=fake_client):
             with patch("agent.api_client.asyncio.sleep", new=fake_sleep):
-                result = self.run_async(
-                    check_room_info(
-                        room_name="room-1",
-                        api_url="http://localhost:3000/",
-                        secret="secret",
-                    )
+                result = await check_room_info(
+                    room_name="room-1",
+                    api_url="http://localhost:3000/",
+                    secret="secret",
                 )
 
         self.assertEqual(result, {"has_host": True, "ai_enabled": True})
         self.assertEqual(len(fake_client.calls), 1)
         self.assertEqual(sleep_calls, [])
 
-    def test_failure_after_retries_returns_skip_payload(self):
+    async def test_failure_after_retries_returns_skip_payload(self):
         fake_client = FakeAsyncClient(
             get_results=[
                 httpx.HTTPError("attempt-1"),
@@ -121,19 +110,17 @@ class CheckRoomInfoTest(unittest.TestCase):
 
         with patch("agent.api_client.httpx.AsyncClient", return_value=fake_client):
             with patch("agent.api_client.asyncio.sleep", new=fake_sleep):
-                result = self.run_async(
-                    check_room_info(
-                        room_name="room-2",
-                        api_url="http://localhost:3000",
-                        secret="secret",
-                    )
+                result = await check_room_info(
+                    room_name="room-2",
+                    api_url="http://localhost:3000",
+                    secret="secret",
                 )
 
         self.assertEqual(result, {"has_host": False, "ai_enabled": False})
         self.assertEqual(len(fake_client.calls), 3)
         self.assertEqual(sleep_calls, [1, 2])
 
-    def test_retry_then_success(self):
+    async def test_retry_then_success(self):
         fake_client = FakeAsyncClient(
             get_results=[
                 httpx.HTTPError("temporary failure"),
@@ -147,30 +134,87 @@ class CheckRoomInfoTest(unittest.TestCase):
 
         with patch("agent.api_client.httpx.AsyncClient", return_value=fake_client):
             with patch("agent.api_client.asyncio.sleep", new=fake_sleep):
-                result = self.run_async(
-                    check_room_info(
-                        room_name="room-3",
-                        api_url="http://localhost:3000",
-                        secret="secret",
-                    )
+                result = await check_room_info(
+                    room_name="room-3",
+                    api_url="http://localhost:3000",
+                    secret="secret",
                 )
 
         self.assertEqual(result, {"has_host": True, "ai_enabled": False})
         self.assertEqual(len(fake_client.calls), 2)
         self.assertEqual(sleep_calls, [1])
 
+    async def test_401_returns_skip_without_retry(self):
+        fake_client = FakeAsyncClient(
+            get_results=[FakeResponse(401, {"error": "Unauthorized"})]
+        )
+        sleep_calls = []
 
-class PostSummaryTest(unittest.TestCase):
-    def run_async(self, coro):
-        loop = asyncio.new_event_loop()
-        try:
-            asyncio.set_event_loop(loop)
-            return loop.run_until_complete(coro)
-        finally:
-            asyncio.set_event_loop(None)
-            loop.close()
+        async def fake_sleep(delay):
+            sleep_calls.append(delay)
 
-    def test_success_posts_summary_once(self):
+        with patch("agent.api_client.httpx.AsyncClient", return_value=fake_client):
+            with patch("agent.api_client.asyncio.sleep", new=fake_sleep):
+                result = await check_room_info(
+                    room_name="room-auth-fail",
+                    api_url="http://localhost:3000",
+                    secret="wrong",
+                )
+
+        self.assertEqual(result, {"has_host": False, "ai_enabled": False})
+        self.assertEqual(len(fake_client.calls), 1)
+        self.assertEqual(sleep_calls, [])
+
+    async def test_404_returns_skip_without_retry(self):
+        fake_client = FakeAsyncClient(
+            get_results=[FakeResponse(404, {"error": "Room not found"})]
+        )
+        sleep_calls = []
+
+        async def fake_sleep(delay):
+            sleep_calls.append(delay)
+
+        with patch("agent.api_client.httpx.AsyncClient", return_value=fake_client):
+            with patch("agent.api_client.asyncio.sleep", new=fake_sleep):
+                result = await check_room_info(
+                    room_name="room-missing",
+                    api_url="http://localhost:3000",
+                    secret="secret",
+                )
+
+        self.assertEqual(result, {"has_host": False, "ai_enabled": False})
+        self.assertEqual(len(fake_client.calls), 1)
+        self.assertEqual(sleep_calls, [])
+
+    async def test_invalid_json_retries_then_skip(self):
+        class BadJsonResponse:
+            status_code = 200
+            def json(self):
+                raise ValueError("Invalid JSON")
+
+        fake_client = FakeAsyncClient(
+            get_results=[BadJsonResponse(), BadJsonResponse(), BadJsonResponse()]
+        )
+        sleep_calls = []
+
+        async def fake_sleep(delay):
+            sleep_calls.append(delay)
+
+        with patch("agent.api_client.httpx.AsyncClient", return_value=fake_client):
+            with patch("agent.api_client.asyncio.sleep", new=fake_sleep):
+                result = await check_room_info(
+                    room_name="room-bad-json",
+                    api_url="http://localhost:3000",
+                    secret="secret",
+                )
+
+        self.assertEqual(result, {"has_host": False, "ai_enabled": False})
+        self.assertEqual(len(fake_client.calls), 3)
+        self.assertEqual(sleep_calls, [1, 2])
+
+
+class PostSummaryTest(unittest.IsolatedAsyncioTestCase):
+    async def test_success_posts_summary_once(self):
         fake_client = FakeAsyncClient(post_results=[FakeResponse(201)])
         sleep_calls = []
 
@@ -179,14 +223,12 @@ class PostSummaryTest(unittest.TestCase):
 
         with patch("agent.api_client.httpx.AsyncClient", return_value=fake_client):
             with patch("agent.api_client.asyncio.sleep", new=fake_sleep):
-                self.run_async(
-                    post_summary(
-                        room_name="room-1",
-                        summary_text="Summary",
-                        transcript_text="[host]: hello",
-                        api_url="http://localhost:3000/",
-                        secret="secret",
-                    )
+                await post_summary(
+                    room_name="room-1",
+                    summary_text="Summary",
+                    transcript_text="[host]: hello",
+                    api_url="http://localhost:3000/",
+                    secret="secret",
                 )
 
         post_calls = [call for call in fake_client.calls if call["method"] == "POST"]
@@ -203,7 +245,7 @@ class PostSummaryTest(unittest.TestCase):
         self.assertEqual(post_calls[0]["headers"], {"X-Internal-Secret": "secret"})
         self.assertEqual(sleep_calls, [])
 
-    def test_retry_on_5xx_then_success(self):
+    async def test_retry_on_5xx_then_success(self):
         fake_client = FakeAsyncClient(
             post_results=[
                 FakeResponse(500),
@@ -219,21 +261,44 @@ class PostSummaryTest(unittest.TestCase):
 
         with patch("agent.api_client.httpx.AsyncClient", return_value=fake_client):
             with patch("agent.api_client.asyncio.sleep", new=fake_sleep):
-                self.run_async(
-                    post_summary(
-                        room_name="room-2",
-                        summary_text="Summary",
-                        transcript_text="[guest]: hi",
-                        api_url="http://localhost:3000",
-                        secret="secret",
-                    )
+                await post_summary(
+                    room_name="room-2",
+                    summary_text="Summary",
+                    transcript_text="[guest]: hi",
+                    api_url="http://localhost:3000",
+                    secret="secret",
                 )
 
         post_calls = [call for call in fake_client.calls if call["method"] == "POST"]
         self.assertEqual(len(post_calls), 4)
         self.assertEqual(sleep_calls, [1, 2, 4])
 
-    def test_401_raises_without_retry(self):
+    async def test_success_posts_transcript_only_when_summary_is_none(self):
+        fake_client = FakeAsyncClient(post_results=[FakeResponse(201)])
+        sleep_calls = []
+
+        async def fake_sleep(delay):
+            sleep_calls.append(delay)
+
+        with patch("agent.api_client.httpx.AsyncClient", return_value=fake_client):
+            with patch("agent.api_client.asyncio.sleep", new=fake_sleep):
+                await post_summary(
+                    room_name="room-no-summary",
+                    summary_text=None,
+                    transcript_text="[host]: important discussion",
+                    api_url="http://localhost:3000/",
+                    secret="secret",
+                )
+
+        post_calls = [call for call in fake_client.calls if call["method"] == "POST"]
+        self.assertEqual(len(post_calls), 1)
+        posted_json = post_calls[0]["json"]
+        self.assertNotIn("summary_text", posted_json)
+        self.assertEqual(posted_json["room_name"], "room-no-summary")
+        self.assertEqual(posted_json["transcript_text"], "[host]: important discussion")
+        self.assertEqual(sleep_calls, [])
+
+    async def test_401_raises_without_retry(self):
         fake_client = FakeAsyncClient(post_results=[FakeResponse(401)])
         sleep_calls = []
 
@@ -243,14 +308,12 @@ class PostSummaryTest(unittest.TestCase):
         with patch("agent.api_client.httpx.AsyncClient", return_value=fake_client):
             with patch("agent.api_client.asyncio.sleep", new=fake_sleep):
                 with self.assertRaises(httpx.HTTPStatusError):
-                    self.run_async(
-                        post_summary(
-                            room_name="room-3",
-                            summary_text="Summary",
-                            transcript_text="[guest]: hi",
-                            api_url="http://localhost:3000",
-                            secret="secret",
-                        )
+                    await post_summary(
+                        room_name="room-3",
+                        summary_text="Summary",
+                        transcript_text="[guest]: hi",
+                        api_url="http://localhost:3000",
+                        secret="secret",
                     )
 
         post_calls = [call for call in fake_client.calls if call["method"] == "POST"]

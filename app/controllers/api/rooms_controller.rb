@@ -12,7 +12,7 @@ module Api
     def info
       room = Room.find_by(room_name: params[:room_name])
 
-      unless room
+      unless room&.active?
         return render json: { error: "Room not found" }, status: :not_found
       end
 

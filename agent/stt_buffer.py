@@ -1,8 +1,7 @@
 """STT transcript buffer for CallsBot AI agent."""
 
 from dataclasses import dataclass
-from datetime import datetime
-from threading import Lock
+from datetime import datetime, timezone
 from typing import List
 
 
@@ -16,11 +15,13 @@ class SttSegment:
 
 
 class SttBuffer:
-    """In-memory transcript buffer with simple thread safety."""
+    """In-memory transcript buffer.
+
+    All access happens on the asyncio event loop (single thread), so no lock is needed.
+    """
 
     def __init__(self) -> None:
         self._segments: List[SttSegment] = []
-        self._lock = Lock()
 
     def append(self, text: str, speaker: str = "unknown") -> None:
         cleaned_text = (text or "").strip()
@@ -31,20 +32,18 @@ class SttBuffer:
         segment = SttSegment(
             speaker=cleaned_speaker,
             text=cleaned_text,
-            timestamp=datetime.utcnow(),
+            timestamp=datetime.now(timezone.utc),
         )
-        with self._lock:
-            self._segments.append(segment)
+        self._segments.append(segment)
 
     def get_transcript(self, max_chars: int = 0) -> str:
-        with self._lock:
-            transcript = "\n".join(
-                "[{speaker}]: {text}".format(
-                    speaker=segment.speaker,
-                    text=segment.text,
-                )
-                for segment in self._segments
+        transcript = "\n".join(
+            "[{speaker}]: {text}".format(
+                speaker=segment.speaker,
+                text=segment.text,
             )
+            for segment in self._segments
+        )
 
         if max_chars > 0 and len(transcript) > max_chars:
             tail = transcript[-max_chars:]
@@ -56,6 +55,5 @@ class SttBuffer:
         return transcript
 
     def is_empty(self) -> bool:
-        with self._lock:
-            return len(self._segments) == 0
+        return len(self._segments) == 0
 

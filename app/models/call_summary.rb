@@ -3,6 +3,5 @@
 class CallSummary < ApplicationRecord
   belongs_to :room
 
-  validates :room_id, presence: true, uniqueness: true
-  validates :summary_text, presence: true
+  validates :room_id, uniqueness: true
 end

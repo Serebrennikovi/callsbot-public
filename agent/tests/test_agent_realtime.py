@@ -2,111 +2,13 @@ import asyncio
 import importlib
 import json
 import sys
-import types
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+from .livekit_stubs import install_livekit_stubs
 
-def _install_livekit_stubs() -> None:
-    livekit = types.ModuleType("livekit")
-    rtc = types.ModuleType("livekit.rtc")
-
-    class _TrackKind:
-        KIND_AUDIO = "audio"
-
-    class _AudioStream:
-        def __init__(self, _track):
-            self._track = _track
-
-        def __aiter__(self):
-            return self
-
-        async def __anext__(self):
-            raise StopAsyncIteration
-
-    rtc.TrackKind = _TrackKind
-    rtc.AudioStream = _AudioStream
-
-    agents = types.ModuleType("livekit.agents")
-
-    class _AutoSubscribe:
-        AUDIO_ONLY = "audio_only"
-
-    class _JobContext:
-        pass
-
-    class _WorkerOptions:
-        def __init__(self, **kwargs):
-            self.kwargs = kwargs
-
-    class _Cli:
-        @staticmethod
-        def run_app(*_args, **_kwargs):
-            return None
-
-    agents.AutoSubscribe = _AutoSubscribe
-    agents.JobContext = _JobContext
-    agents.WorkerOptions = _WorkerOptions
-    agents.cli = _Cli
-
-    voice = types.ModuleType("livekit.agents.voice")
-
-    class _AgentSession:
-        def __init__(self, llm=None, vad=None):
-            self.llm = llm
-            self.vad = vad
-            self.conversation_history = []
-
-        async def start(self, _room, participant=None):
-            return participant
-
-        async def close(self):
-            return None
-
-    voice.AgentSession = _AgentSession
-
-    plugins = types.ModuleType("livekit.plugins")
-    openai = types.ModuleType("livekit.plugins.openai")
-
-    class _STT:
-        def __init__(self, *args, **kwargs):
-            self.args = args
-            self.kwargs = kwargs
-
-        def stream(self):
-            raise RuntimeError("not used in realtime unit tests")
-
-    class _RealtimeModel:
-        def __init__(self, **kwargs):
-            self.kwargs = kwargs
-
-    openai.STT = _STT
-    openai.realtime = SimpleNamespace(RealtimeModel=_RealtimeModel)
-
-    silero = types.ModuleType("livekit.plugins.silero")
-
-    class _VAD:
-        @staticmethod
-        def load():
-            return "fake-vad"
-
-    silero.VAD = _VAD
-    plugins.openai = openai
-    plugins.silero = silero
-
-    livekit.rtc = rtc
-
-    sys.modules["livekit"] = livekit
-    sys.modules["livekit.rtc"] = rtc
-    sys.modules["livekit.agents"] = agents
-    sys.modules["livekit.agents.voice"] = voice
-    sys.modules["livekit.plugins"] = plugins
-    sys.modules["livekit.plugins.openai"] = openai
-    sys.modules["livekit.plugins.silero"] = silero
-
-
-_install_livekit_stubs()
+install_livekit_stubs()
 if "agent.agent" in sys.modules:
     del sys.modules["agent.agent"]
 agent_module = importlib.import_module("agent.agent")
@@ -132,16 +34,7 @@ class FakeCtx:
         self.room = FakeRoom()
 
 
-class AgentRealtimeTest(unittest.TestCase):
-    def run_async(self, coro):
-        loop = asyncio.new_event_loop()
-        try:
-            asyncio.set_event_loop(loop)
-            return loop.run_until_complete(coro)
-        finally:
-            asyncio.set_event_loop(None)
-            loop.close()
-
+class AgentRealtimeTest(unittest.IsolatedAsyncioTestCase):
     def make_agent(self):
         return agent_module.CallsBotAgent(FakeCtx())
 
@@ -149,7 +42,7 @@ class AgentRealtimeTest(unittest.TestCase):
         raw = agent.ctx.room.local_participant.published[-1]
         return json.loads(raw.decode("utf-8"))
 
-    def test_enable_from_host_starts_realtime_and_confirms_state(self):
+    async def test_enable_from_host_starts_realtime_and_confirms_state(self):
         agent = self.make_agent()
         calls = []
 
@@ -158,12 +51,10 @@ class AgentRealtimeTest(unittest.TestCase):
             agent.realtime_session = object()
             return True
 
-        with patch.object(agent, "start_realtime", new=fake_start):
-            self.run_async(
-                agent._on_data_received(
-                    b'{"type":"set_ai_speaking","enabled":true}',
-                    SimpleNamespace(permissions=SimpleNamespace(room_admin=True)),
-                )
+        with patch.object(agent, "_start_realtime_inner", new=fake_start):
+            await agent._on_data_received(
+                b'{"type":"set_ai_speaking","enabled":true}',
+                SimpleNamespace(permissions=SimpleNamespace(room_admin=True)),
             )
 
         self.assertEqual(calls, ["start"])
@@ -173,7 +64,7 @@ class AgentRealtimeTest(unittest.TestCase):
             {"type": "ai_speaking_state", "enabled": True},
         )
 
-    def test_disable_from_host_stops_realtime_and_confirms_state(self):
+    async def test_disable_from_host_stops_realtime_and_confirms_state(self):
         agent = self.make_agent()
         agent.realtime_session = object()
         calls = []
@@ -183,12 +74,10 @@ class AgentRealtimeTest(unittest.TestCase):
             agent.realtime_session = None
             return True
 
-        with patch.object(agent, "stop_realtime", new=fake_stop):
-            self.run_async(
-                agent._on_data_received(
-                    b'{"type":"set_ai_speaking","enabled":false}',
-                    SimpleNamespace(permissions=SimpleNamespace(room_admin=True)),
-                )
+        with patch.object(agent, "_stop_realtime_inner", new=fake_stop):
+            await agent._on_data_received(
+                b'{"type":"set_ai_speaking","enabled":false}',
+                SimpleNamespace(permissions=SimpleNamespace(room_admin=True)),
             )
 
         self.assertEqual(calls, ["stop"])
@@ -197,43 +86,37 @@ class AgentRealtimeTest(unittest.TestCase):
             {"type": "ai_speaking_state", "enabled": False},
         )
 
-    def test_enable_from_guest_is_ignored(self):
+    async def test_enable_from_guest_is_ignored(self):
         agent = self.make_agent()
 
-        self.run_async(
-            agent._on_data_received(
-                b'{"type":"set_ai_speaking","enabled":true}',
-                SimpleNamespace(permissions=SimpleNamespace(room_admin=False)),
-            )
+        await agent._on_data_received(
+            b'{"type":"set_ai_speaking","enabled":true}',
+            SimpleNamespace(permissions=SimpleNamespace(room_admin=False)),
         )
 
         self.assertEqual(agent.ctx.room.local_participant.published, [])
 
-    def test_invalid_json_is_ignored(self):
+    async def test_invalid_json_is_ignored(self):
         agent = self.make_agent()
 
-        self.run_async(
-            agent._on_data_received(
-                b'{"type":"set_ai_speaking","enabled":',
-                SimpleNamespace(permissions=SimpleNamespace(room_admin=True)),
-            )
+        await agent._on_data_received(
+            b'{"type":"set_ai_speaking","enabled":',
+            SimpleNamespace(permissions=SimpleNamespace(room_admin=True)),
         )
 
         self.assertEqual(agent.ctx.room.local_participant.published, [])
 
-    def test_unknown_data_message_type_is_ignored(self):
+    async def test_unknown_data_message_type_is_ignored(self):
         agent = self.make_agent()
 
-        self.run_async(
-            agent._on_data_received(
-                b'{"type":"unknown","enabled":true}',
-                SimpleNamespace(permissions=SimpleNamespace(room_admin=True)),
-            )
+        await agent._on_data_received(
+            b'{"type":"unknown","enabled":true}',
+            SimpleNamespace(permissions=SimpleNamespace(room_admin=True)),
         )
 
         self.assertEqual(agent.ctx.room.local_participant.published, [])
 
-    def test_start_realtime_uses_transcript_and_system_prompt(self):
+    async def test_start_realtime_uses_transcript_and_system_prompt(self):
         agent = self.make_agent()
         captured = {}
 
@@ -258,7 +141,7 @@ class AgentRealtimeTest(unittest.TestCase):
             new=FakeRealtimeModel,
         ):
             with patch.object(agent_module, "AgentSession", new=FakeSession):
-                started = self.run_async(agent.start_realtime())
+                started = await agent.start_realtime()
 
         self.assertTrue(started)
         agent.test-token(max_chars=20000)
@@ -266,7 +149,7 @@ class AgentRealtimeTest(unittest.TestCase):
         self.assertIn("prior transcript", captured["instructions"])
         self.assertIsNotNone(agent.realtime_session)
 
-    def test_stop_realtime_appends_assistant_history_to_stt_buffer(self):
+    async def test_stop_realtime_appends_assistant_history_to_stt_buffer(self):
         agent = self.make_agent()
 
         class FakeSession:
@@ -285,7 +168,7 @@ class AgentRealtimeTest(unittest.TestCase):
 
         agent.realtime_session = FakeSession()
 
-        stopped = self.run_async(agent.stop_realtime())
+        stopped = await agent.stop_realtime()
         transcript = agent.stt_buffer.get_transcript()
 
         self.assertTrue(stopped)
@@ -293,7 +176,67 @@ class AgentRealtimeTest(unittest.TestCase):
         self.assertIn("Second answer", transcript)
         self.assertNotIn("Ignore this", transcript)
 
-    def test_realtime_error_sends_error_state_message(self):
+    async def test_stop_realtime_uses_report_history_fallback(self):
+        agent = self.make_agent()
+
+        class FakeSession:
+            def __init__(self):
+                self.conversation_history = None
+                self.report = {
+                    "conversation_history": [
+                        {"role": "assistant", "text": "Fallback answer from report"}
+                    ]
+                }
+
+            async def close(self):
+                return None
+
+        agent.realtime_session = FakeSession()
+
+        stopped = await agent.stop_realtime()
+        transcript = agent.stt_buffer.get_transcript()
+
+        self.assertTrue(stopped)
+        self.assertIn("Fallback answer from report", transcript)
+
+    async def test_stop_realtime_returns_false_when_close_times_out(self):
+        agent = self.make_agent()
+
+        class FakeSession:
+            def __init__(self):
+                self.conversation_history = [{"role": "assistant", "text": "Answer before timeout"}]
+
+            async def close(self):
+                await asyncio.sleep(0.2)
+
+        agent.realtime_session = FakeSession()
+
+        with patch.object(agent_module, "REALTIME_CLOSE_TIMEOUT_SECONDS", 0.01):
+            stopped = await agent.stop_realtime()
+
+        self.assertFalse(stopped)
+        self.assertIsNone(agent.realtime_session)
+
+    async def test_stop_realtime_returns_false_when_close_raises(self):
+        agent = self.make_agent()
+
+        class FakeSession:
+            def __init__(self):
+                self.conversation_history = [{"role": "assistant", "text": "Answer before failure"}]
+
+            async def close(self):
+                raise RuntimeError("close failed")
+
+        agent.realtime_session = FakeSession()
+
+        stopped = await agent.stop_realtime()
+        transcript = agent.stt_buffer.get_transcript()
+
+        self.assertFalse(stopped)
+        self.assertIsNone(agent.realtime_session)
+        self.assertIn("Answer before failure", transcript)
+
+    async def test_realtime_error_sends_error_state_message(self):
         agent = self.make_agent()
 
         with patch.object(
@@ -301,11 +244,9 @@ class AgentRealtimeTest(unittest.TestCase):
             "RealtimeModel",
             side_effect=RuntimeError("boom"),
         ):
-            self.run_async(
-                agent._on_data_received(
-                    b'{"type":"set_ai_speaking","enabled":true}',
-                    SimpleNamespace(permissions=SimpleNamespace(room_admin=True)),
-                )
+            await agent._on_data_received(
+                b'{"type":"set_ai_speaking","enabled":true}',
+                SimpleNamespace(permissions=SimpleNamespace(room_admin=True)),
             )
 
         payload = self.parse_last_published(agent)
@@ -313,10 +254,12 @@ class AgentRealtimeTest(unittest.TestCase):
         self.assertFalse(payload["enabled"])
         self.assertEqual(payload["error"], agent_module.AI_UNAVAILABLE_MESSAGE)
 
-    def test_shutdown_stops_realtime_generates_and_posts_summary(self):
+    async def test_shutdown_stops_realtime_generates_and_posts_summary(self):
         agent = self.make_agent()
         agent.realtime_session = object()
         agent.stt_buffer.append(text="Discussed launch plan", speaker="Host")
+        agent._api_url = "http://rails.example"
+        agent._internal_secret = "abc123"
         stop_calls = []
         posted_payload = {}
 
@@ -343,12 +286,7 @@ class AgentRealtimeTest(unittest.TestCase):
         with patch.object(agent, "stop_realtime", new=fake_stop):
             with patch.object(agent_module, "generate_summary", new=fake_generate):
                 with patch.object(agent_module, "post_summary", new=fake_post):
-                    with patch.dict(
-                        "os.environ",
-                        {"RAILS_API_URL": "http://rails.example", "INTERNAL_SECRET": "abc123"},
-                        clear=False,
-                    ):
-                        self.run_async(agent._on_shutdown())
+                    await agent._on_shutdown()
 
         self.assertEqual(stop_calls, ["stop"])
         self.assertEqual(posted_payload["room_name"], "room-1")
@@ -357,7 +295,7 @@ class AgentRealtimeTest(unittest.TestCase):
         self.assertEqual(posted_payload["api_url"], "http://rails.example")
         self.assertEqual(posted_payload["secret"], "abc123")
 
-    def test_shutdown_skips_summary_when_transcript_is_empty(self):
+    async def test_shutdown_skips_summary_when_transcript_is_empty(self):
         agent = self.make_agent()
         calls = []
 
@@ -370,9 +308,52 @@ class AgentRealtimeTest(unittest.TestCase):
 
         with patch.object(agent_module, "generate_summary", new=fake_generate):
             with patch.object(agent_module, "post_summary", new=fake_post):
-                self.run_async(agent._on_shutdown())
+                await agent._on_shutdown()
 
         self.assertEqual(calls, [])
+
+
+    async def test_stop_failure_publishes_error_state(self):
+        """T026-H1: stop_realtime failure must publish error, not leave UI hanging."""
+        agent = self.make_agent()
+        agent.realtime_session = object()
+
+        async def fake_stop():
+            return False
+
+        with patch.object(agent, "_stop_realtime_inner", new=fake_stop):
+            await agent._on_data_received(
+                b'{"type":"set_ai_speaking","enabled":false}',
+                SimpleNamespace(permissions=SimpleNamespace(room_admin=True)),
+            )
+
+        payload = self.parse_last_published(agent)
+        self.assertFalse(payload["enabled"])
+        self.assertIn("error", payload)
+
+    async def test_data_received_ignored_when_not_running(self):
+        """T026-M2: data messages during shutdown must be ignored."""
+        agent = self.make_agent()
+        agent._running = False
+
+        await agent._on_data_received(
+            b'{"type":"set_ai_speaking","enabled":true}',
+            SimpleNamespace(permissions=SimpleNamespace(room_admin=True)),
+        )
+
+        self.assertEqual(agent.ctx.room.local_participant.published, [])
+        self.assertIsNone(agent.realtime_session)
+
+    async def test_participant_none_is_ignored(self):
+        """Edge case: participant=None must be silently ignored."""
+        agent = self.make_agent()
+
+        await agent._on_data_received(
+            b'{"type":"set_ai_speaking","enabled":true}',
+            None,
+        )
+
+        self.assertEqual(agent.ctx.room.local_participant.published, [])
 
 
 if __name__ == "__main__":

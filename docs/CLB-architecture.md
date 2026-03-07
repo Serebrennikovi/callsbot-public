@@ -1,8 +1,8 @@
 # Architecture: CallsBot
 
 > Standalone видеозвонки с AI-агентом и Telegram-ботом.
-> **Статус:** draft
-> **Последнее обновление:** 2026-02-26 (v3.6 — CLB-T007, T008, T009 done: React video room, RoomCleanupJob, rate limiting, Redis separation)
+> **Статус:** active
+> **Последнее обновление:** 2026-03-05 (v4.0 — S01/S02/S03/S04 реализованы, включая AI pipeline и production deploy automation)
 
 ---
 
@@ -13,11 +13,11 @@
 │                              VPS                                     │
 │                                                                      │
 │  ┌──────────────────────────────┐  ┌──────────────────────────┐     │
-│  │   Caddy (auto HTTPS)        │  │   LiveKit Server         │     │
-│  │   :443                       │  │   :7880                  │     │
-│  │                              │  │   :7881-7892 (RTC)       │     │
-│  │   callsbot.com → :3000      │  │   :3478 (TURN)           │     │
-│  │   calls.callsbot.com → :7880│  │                          │     │
+│  │   Ingress (production)       │  │   LiveKit Server         │     │
+│  │   ngrok tunnel (systemd)     │  │   self-hosted on VPS     │     │
+│  │                              │  │   :7880                  │     │
+│  │   clbcalls.ngrok.app → :3000 │  │   :7881-7892 (RTC), :3478│    │
+│  │   (Rails app only)           │  │                          │     │
 │  └──────────┬───────────────────┘  └──────────────────────────┘     │
 │             │                                  ▲                     │
 │         ┌───┴───┐                              │                     │
@@ -65,13 +65,15 @@ docker-compose.yml
 ├── app          (Dockerfile.dev: Ruby 3.2 + Node.js 20)
 ├── postgres     (postgres:15-alpine)
 ├── redis        (redis:7-alpine)
-└── sidekiq      (Dockerfile.dev, command: bundle exec sidekiq)
+├── sidekiq      (Dockerfile.dev, command: bundle exec sidekiq)
+└── agent-test   (agent/Dockerfile.test: Python 3.11, profile: test)
 ```
 
 Ключевые команды:
 ```bash
 docker compose up                    # все сервисы
-docker compose run --rm app bin/rails test  # тесты
+docker compose run --rm app bin/rails test  # Rails тесты
+docker compose run --rm agent-test   # Python agent тесты
 docker compose run --rm app bin/rails db:migrate  # миграции
 docker compose logs sidekiq          # логи sidekiq
 ```
@@ -79,7 +81,9 @@ docker compose logs sidekiq          # логи sidekiq
 Файлы:
 - `docker-compose.yml` — dev-среда
 - `Dockerfile.dev` — dev-контейнер
-- `Dockerfile` — production (Kamal/deploy)
+- `Dockerfile` — production image
+- `docker-compose.prod.yml` — production compose
+- `scripts/deploy.sh` — deploy automation (build/up/migrate/rollback)
 
 ---
 
@@ -98,7 +102,7 @@ docker compose logs sidekiq          # логи sidekiq
 | AI Agent | Python 3.10+, livekit-agents, OpenAI Realtime API |
 | NLP | GPT-4o-mini (парсинг /schedule) через ruby-openai |
 | TG Bot | telegram-bot-ruby, webhook mode |
-| Web Server | Caddy (auto HTTPS) |
+| Ingress (prod) | ngrok tunnel (systemd), Caddy как альтернатива |
 
 ---
 
@@ -131,8 +135,8 @@ scheduled_calls (CLB-S02)
 ├── room_id: FK → rooms (not null)  # Room DB-запись создаётся сразу. LiveKit room — лениво при первом join
 ├── topic: string (not null)
 ├── scheduled_at: datetime (not null)
-├── telegram_chat_id: bigint
-├── reminder_sent: boolean
+├── telegram_chat_id: bigint (not null)
+├── reminder_sent: boolean (default: false)
 └── timestamps
 
 call_summaries (CLB-S03)
@@ -161,7 +165,7 @@ call_summaries (CLB-S03)
 - `RoomsController` — new, create, show (join page). Turbo visit control disabled на rooms#show. LIVEKIT_WS_URL validation
 - `HealthController` — GET /health (PostgreSQL + Redis + LiveKit connectivity, singleflight pattern с mutex, 60s TTL cache, timeouts: PG 5s, Redis 3s, LiveKit 5s)
 - `TelegramWebhooksController` — обработка TG команд и callback_query (с idempotency по update_id)
-- `Api::RoomsController` — генерация JWT токенов (lazy LiveKit room creation, host_secret → roomAdmin, database lock для race condition), DELETE destroy (atomic update WHERE status='active'), GET info (internal, для агента). `protect_from_forgery with: :null_session`. API key auth для DELETE (X-Api-Key)
+- `Api::RoomsController` — генерация JWT токенов (lazy LiveKit room creation, host_secret → roomAdmin, database lock для race condition), DELETE destroy (atomic update WHERE status='active'), GET info (internal, для агента). `protect_from_forgery with: :null_session`. Для DELETE: `host_secret` обязателен для room с `host_id`; legacy S01 room (без host_id) завершается идемпотентно без auth
 - `Api::SummariesController` — приём саммари от AI агента (idempotent, unique constraint)
 
 **Сервисы:**
@@ -195,7 +199,7 @@ call_summaries (CLB-S03)
 - Speaking toggle — **только хост** (roomAdmin) через data messages (explicit enable/disable, не toggle)
 - Генерирует summary из STT-транскрипта через GPT-4o (Chat Completions) при завершении
 - POST summary в Rails API с retry (httpx, 3 попытки, unique constraint предотвращает дубликаты)
-- **Требует PoC** перед full implementation
+- PoC (CLB-T020) завершён, pipeline реализован в production-коде
 
 ### 4. Telegram Bot
 
@@ -219,10 +223,10 @@ call_summaries (CLB-S03)
 | DELETE /api/rooms/:room_name | 5 requests | 60s | per IP |
 
 **Конфигурация:**
-- Redis DB 1 для throttle counters (отдельная от Sidekiq и Rails.cache)
-- Fail-open при Redis недоступности (логирование через ActiveSupport::Notifications)
+- Лимиты соответствуют CLB-S01: 5/10/5 req/min per IP
 - Test environment: MemoryStore per worker (namespace isolation для parallel tests)
-- Production: `trusted_proxies` настроены для корректного req.ip за Caddy reverse proxy
+- Production: временно MemoryStore (см. TODO в `production.rb`/`rack_attack.rb`), план возврата на Redis DB 1
+- `trusted_proxies` настроены для корректного req.ip за reverse proxy ingress
 
 ---
 
@@ -230,11 +234,11 @@ call_summaries (CLB-S03)
 
 | Database | Назначение | Конфигурация |
 |----------|-----------|--------------|
-| DB 0 | Sidekiq jobs | REDIS_URL env variable |
-| DB 1 | Rack::Attack throttle counters | config/initializers/rack_attack.rb |
-| DB 2 | Rails.cache (production) | config/environments/production.rb |
+| DB 0 | Sidekiq jobs + app Redis state | `REDIS_URL` (`REDIS_POOL`, `REDIS`) |
+| DB 1 | Rack::Attack throttle counters | Плановая конфигурация (в коде временно MemoryStore) |
+| DB 2 | Rails.cache (production) | Плановая конфигурация (в коде временно MemoryStore) |
 
-> **Обоснование:** Предотвращает interference между INCR operations (throttling) и Sidekiq job queues. Отдельный cache store для production обеспечивает shared throttle counters между репликами.
+> **Обоснование:** Разделение DB снижает interference между INCR/throttle и job queues. На текущем этапе production использует MemoryStore как временный fallback до возврата на RedisCacheStore.
 
 ---
 
@@ -244,7 +248,7 @@ call_summaries (CLB-S03)
 |----------|----------|
 | Browser → Join page | Публичный доступ (знание room_name) |
 | Browser → Token API | Валидация name; host_secret → roomAdmin |
-| Browser → DELETE API | X-Api-Key header или api_key query param (ROOMS_API_KEY env) |
+| Browser → DELETE API | `host_secret` для room с host_id; для legacy S01 room без host_id — идемпотентный end без auth |
 | TG Bot → Rails | Telegram webhook secret_token |
 | Rails → LiveKit | LiveKit API Key + Secret |
 | Agent → LiveKit | LiveKit API Key + Secret |
@@ -263,9 +267,9 @@ SECRET_KEY_BASE=...
 DATABASE_URL=postgres://...
 
 # Application
-APP_BASE_URL=https://callsbot.com
+APP_BASE_URL=https://clbcalls.ngrok.app
 
-# LiveKit
+# LiveKit (self-hosted)
 LIVEKIT_URL=https://calls.callsbot.com
 LIVEKIT_WS_URL=wss://calls.callsbot.com
 LIVEKIT_API_KEY=...
@@ -275,19 +279,16 @@ LIVEKIT_API_SECRET=...
 TELEGRAM_BOT_TOKEN=...
 TELEGRAM_WEBHOOK_SECRET=...
 
-# Redis (database separation)
-REDIS_URL=redis://127.0.0.1:6379/0  # DB 0: Sidekiq jobs
-# DB 1: Rack::Attack throttle counters (auto-configured)
-# DB 2: Rails.cache (auto-configured in production)
+# Redis
+REDIS_URL=redis://127.0.0.1:6379/0  # DB 0 actively used (Sidekiq + app Redis)
+# DB 1/DB 2 planned for Rack::Attack/Rails.cache after RedisCacheStore fix
 
 # Internal
 INTERNAL_SECRET=...
+RAILS_API_URL=http://127.0.0.1:3000  # for agent -> Rails API
 
 # OpenAI (для NLP-парсинга /schedule + AI agent summaries)
 OPENAI_API_KEY=...
-
-# Security
-ROOMS_API_KEY=...  # API key для DELETE /api/rooms/:room_name (S01)
 ```
 
 ---

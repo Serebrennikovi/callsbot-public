@@ -25,26 +25,26 @@ class CallSummaryTest < ActiveSupport::TestCase
     @summary.room_id = nil
     assert_not @summary.valid?
     assert_includes @summary.errors[:room], "must exist"
-    assert_includes @summary.errors[:room_id], "can't be blank"
   end
 
-  test "summary_text is required" do
+  test "summary_text is optional (transcript-only records are valid)" do
     @summary.summary_text = nil
-    assert_not @summary.valid?
-    assert_includes @summary.errors[:summary_text], "can't be blank"
+    assert @summary.valid?
   end
 
-  test "summary_text cannot be empty string" do
-    @summary.summary_text = ""
-    assert_not @summary.valid?
-    assert_includes @summary.errors[:summary_text], "can't be blank"
-  end
-
-  test "room_id is unique" do
+  test "room_id is unique at model level" do
     @summary.save!
     duplicate = CallSummary.new(room: rooms(:one), summary_text: "Another summary")
     assert_not duplicate.valid?
     assert_includes duplicate.errors[:room_id], "has already been taken"
+  end
+
+  test "room_id is unique at database level" do
+    @summary.save!
+    duplicate = CallSummary.new(room: rooms(:one), summary_text: "Another summary")
+    assert_raises(ActiveRecord::RecordNotUnique) do
+      duplicate.save(validate: false)
+    end
   end
 
   test "belongs_to room association works" do
@@ -55,5 +55,17 @@ class CallSummaryTest < ActiveSupport::TestCase
   test "room has_one call_summary association works" do
     @summary.save!
     assert_equal @summary, rooms(:one).reload.call_summary
+  end
+
+  test "destroying room cascades to call_summary" do
+    @summary.save!
+    room = rooms(:one)
+    room.destroy
+    assert_equal 0, CallSummary.where(room_id: room.id).count
+  end
+
+  test "transcript_text is optional" do
+    @summary.transcript_text = nil
+    assert @summary.valid?
   end
 end

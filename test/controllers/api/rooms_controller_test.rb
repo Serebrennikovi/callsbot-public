@@ -109,6 +109,38 @@ class Api::RoomsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Room not found", json["error"]
   end
 
+  test "info returns 401 without X-Internal-Secret header" do
+    get info_api_room_path(@room.room_name), as: :json
+
+    assert_response :unauthorized
+    json = JSON.parse(response.body)
+    assert_equal "Unauthorized", json["error"]
+  end
+
+  test "info returns ai_enabled false when room has ai_enabled disabled" do
+    room = Room.create!(room_name: "room_ai_off", status: "active", ai_enabled: false)
+
+    get info_api_room_path(room.room_name),
+        headers: { "X-Internal-Secret" => "test_internal_secret" },
+        as: :json
+
+    assert_response :success
+    json = JSON.parse(response.body)
+    assert_equal false, json["ai_enabled"]
+  end
+
+  test "info returns 404 for ended room" do
+    @room.update!(status: "ended", ended_at: Time.current)
+
+    get info_api_room_path(@room.room_name),
+        headers: { "X-Internal-Secret" => "test_internal_secret" },
+        as: :json
+
+    assert_response :not_found
+    json = JSON.parse(response.body)
+    assert_equal "Room not found", json["error"]
+  end
+
   # POST /api/rooms/:room_name/token
   test "token returns JWT for valid name and active room" do
     mock_livekit = Minitest::Mock.new

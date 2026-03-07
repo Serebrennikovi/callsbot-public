@@ -10,6 +10,11 @@ class DeliverSummaryJob < ApplicationJob
       return
     end
 
+    if summary.delivered_at.present?
+      Rails.logger.info("[DeliverSummaryJob] CallSummary##{summary_id} already delivered, skipping")
+      return
+    end
+
     room = summary.room
     host = room.host
 
@@ -23,7 +28,20 @@ class DeliverSummaryJob < ApplicationJob
       return
     end
 
+    if summary.summary_text.blank?
+      Rails.logger.info("[DeliverSummaryJob] CallSummary##{summary_id} has no summary_text (transcript-only), skipping delivery")
+      return
+    end
+
     message = "📝 Meeting Summary: #{room.topic || "Call"}\n\n#{summary.summary_text}"
-    TelegramBotService.new.send_message(chat_id: host.telegram_id, text: message)
+
+    begin
+      TelegramBotService.new.send_message(chat_id: host.telegram_id, text: message, parse_mode: nil)
+    rescue => e
+      Rails.logger.error("[DeliverSummaryJob] Telegram send failed for CallSummary##{summary_id}: #{e.class} - #{e.message}")
+      return
+    end
+
+    summary.update!(delivered_at: Time.current)
   end
 end

@@ -24,6 +24,8 @@ LOGGER = logging.getLogger("callsbot.agent")
 AGENT_NAME = "callsbot-ai"
 AI_UNAVAILABLE_MESSAGE = "AI unavailable, please try again later"
 SHUTDOWN_TIMEOUT_SECONDS = 60
+REALTIME_CLOSE_TIMEOUT_SECONDS = 10
+SUMMARY_GENERATION_TIMEOUT_SECONDS = 35
 
 SYSTEM_PROMPT_TEMPLATE = """You are a helpful meeting assistant in a video call.
 Your name is CallsBot AI.
@@ -128,11 +130,6 @@ def _extract_stt_text(event: Any) -> Optional[str]:
         if isinstance(alternative_text, str) and alternative_text.strip():
             return alternative_text.strip()
 
-    if isinstance(event, dict):
-        value = event.get("text")
-        if isinstance(value, str) and value.strip():
-            return value.strip()
-
     return None
 
 
@@ -145,7 +142,7 @@ def _is_final_stt_event(event: Any) -> bool:
     if isinstance(is_final, bool):
         return is_final
 
-    return _extract_stt_text(event) is not None
+    return False
 
 
 def _extract_assistant_history_lines(history: Any) -> List[str]:
@@ -183,29 +180,37 @@ class CallsBotAgent:
         self.stt = lk_openai.STT(model=os.getenv("STT_MODEL", "whisper-1"))
         self.realtime_session: Optional[AgentSession] = None
         self._audio_tasks: List[asyncio.Task[Any]] = []
-        self._realtime_lock: Optional[asyncio.Lock] = None
+        self._realtime_lock = asyncio.Lock()
         self._running = True
+        self._stop_event = asyncio.Event()
+        self._shutdown_started = False
 
     async def start(self) -> bool:
-        await self.ctx.connect(auto_subscribe=AutoSubscribe.AUDIO_ONLY)
-
-        api_url = os.getenv("RAILS_API_URL", "http://127.0.0.1:3000")
-        internal_secret = os.getenv("INTERNAL_SECRET", "")
+        # Check room info BEFORE connecting to avoid ghost joins (N1 fix).
+        # Room name is available from job dispatch metadata pre-connect.
+        room_name = self.ctx.job.room.name
+        self._api_url = os.getenv("RAILS_API_URL", "http://127.0.0.1:3000")
+        self._internal_secret = os.getenv("INTERNAL_SECRET", "")
         room_info = await check_room_info(
-            room_name=self.ctx.room.name,
-            api_url=api_url,
-            secret=internal_secret,
+            room_name=room_name,
+            api_url=self._api_url,
+            secret=self._internal_secret,
         )
 
-        if not room_info.get("has_host"):
-            LOGGER.info("Skipping room=%s (anonymous room without host)", self.ctx.room.name)
+        if not room_info.get("has_host", False):
+            LOGGER.info("Skipping room=%s (no host)", room_name)
             self._running = False
+            self._stop_event.set()
             return False
 
-        if not room_info.get("ai_enabled", True):
-            LOGGER.info("Skipping room=%s (AI disabled for room)", self.ctx.room.name)
+        if not room_info.get("ai_enabled", False):
+            LOGGER.info("Skipping room=%s (AI disabled for room)", room_name)
             self._running = False
+            self._stop_event.set()
             return False
+
+        # Connect only after room info checks pass
+        await self.ctx.connect(auto_subscribe=AutoSubscribe.AUDIO_ONLY)
 
         _register_event(self.ctx.room, "track_subscribed", self._on_track_subscribed)
         _register_event(self.ctx.room, "data_received", self._on_data_received)
@@ -214,11 +219,15 @@ class CallsBotAgent:
         return True
 
     async def wait(self) -> None:
-        while self._running:
-            await asyncio.sleep(0.25)
+        await self._stop_event.wait()
 
     async def _on_shutdown(self, *_: Any, **__: Any) -> None:
         self._running = False
+        self._stop_event.set()
+        if self._shutdown_started:
+            LOGGER.info("Shutdown callback already handled for room=%s", self.ctx.room.name)
+            return
+        self._shutdown_started = True
         try:
             await asyncio.wait_for(
                 self._run_shutdown_summary_pipeline(),
@@ -236,14 +245,16 @@ class CallsBotAgent:
                 self.ctx.room.name,
                 error,
             )
+        finally:
+            # Cancel audio tasks outside the pipeline so they are cleaned up
+            # even if the pipeline times out or fails.
+            for task in list(self._audio_tasks):
+                task.cancel()
+            await asyncio.gather(*self._audio_tasks, return_exceptions=True)
 
     async def _run_shutdown_summary_pipeline(self) -> None:
         if self.realtime_session is not None:
             await self.stop_realtime()
-
-        for task in list(self._audio_tasks):
-            task.cancel()
-        await asyncio.gather(*self._audio_tasks, return_exceptions=True)
 
         full_transcript = self.stt_buffer.get_transcript(max_chars=0).strip()
         if not full_transcript:
@@ -253,22 +264,44 @@ class CallsBotAgent:
             )
             return
 
-        summary_text = await generate_summary(full_transcript)
-        if not summary_text:
-            LOGGER.info(
-                "Skipping summary delivery for room=%s (summary empty)",
+        try:
+            summary_text = await asyncio.wait_for(
+                generate_summary(full_transcript),
+                timeout=SUMMARY_GENERATION_TIMEOUT_SECONDS,
+            )
+        except asyncio.TimeoutError:
+            LOGGER.warning(
+                "Summary generation timed out after %ss for room=%s; posting transcript only",
+                SUMMARY_GENERATION_TIMEOUT_SECONDS,
                 self.ctx.room.name,
             )
-            return
+            summary_text = None
+        if not summary_text:
+            LOGGER.warning(
+                "Summary generation failed for room=%s; posting transcript only",
+                self.ctx.room.name,
+            )
 
-        await post_summary(
-            room_name=self.ctx.room.name,
-            summary_text=summary_text,
-            transcript_text=full_transcript,
-            api_url=os.getenv("RAILS_API_URL", "http://127.0.0.1:3000"),
-            secret=os.getenv("INTERNAL_SECRET", ""),
-        )
-        LOGGER.info("Summary posted to Rails API for room=%s", self.ctx.room.name)
+        try:
+            await post_summary(
+                room_name=self.ctx.room.name,
+                summary_text=summary_text,
+                transcript_text=full_transcript,
+                api_url=self._api_url,
+                secret=self._internal_secret,
+            )
+            LOGGER.info("Summary posted to Rails API for room=%s", self.ctx.room.name)
+        except Exception as error:
+            LOGGER.error(
+                "Failed to post summary for room=%s: %s\n"
+                "Transcript length: %d chars\nFirst 500 chars:\n%s\n"
+                "Summary text:\n%s",
+                self.ctx.room.name,
+                error,
+                len(full_transcript),
+                full_transcript[:500],
+                summary_text,
+            )
 
     async def _on_track_subscribed(self, *args: Any, **kwargs: Any) -> None:
         track = kwargs.get("track")
@@ -278,16 +311,19 @@ class CallsBotAgent:
             track = args[0]
             if len(args) >= 3:
                 participant = args[2]
-            elif len(args) >= 2:
-                participant = args[1]
 
         if track is None:
             return
 
         kind = _safe_get(track, "kind")
         audio_kind = getattr(rtc.TrackKind, "KIND_AUDIO", None)
-        if audio_kind is not None and kind not in (audio_kind, "audio", "AUDIO"):
-            return
+        if audio_kind is not None:
+            if kind not in (audio_kind, "audio", "AUDIO"):
+                return
+        elif kind is not None:
+            kind_str = str(kind).lower()
+            if kind_str not in ("audio", "kind_audio"):
+                return
 
         speaker = _participant_identity(participant)
         task = asyncio.create_task(self._consume_track(track=track, speaker=speaker))
@@ -301,7 +337,16 @@ class CallsBotAgent:
 
     async def _consume_track(self, track: Any, speaker: str) -> None:
         stream = self.stt.stream()
-        audio_stream = rtc.AudioStream(track)
+        try:
+            audio_stream = rtc.AudioStream(track)
+        except Exception:
+            close_method = getattr(stream, "aclose", None) or getattr(stream, "close", None)
+            if callable(close_method):
+                try:
+                    await _maybe_await(close_method())
+                except Exception:
+                    pass
+            raise
         reader_task: Optional[asyncio.Task[Any]] = None
 
         try:
@@ -325,6 +370,18 @@ class CallsBotAgent:
 
             reader_task = asyncio.create_task(read_stt_events())
             async for audio_event in audio_stream:
+                if reader_task.done() and not reader_task.cancelled():
+                    try:
+                        exc = reader_task.exception()
+                    except Exception:
+                        exc = None
+                    if exc is not None:
+                        LOGGER.error(
+                            "STT reader task died for speaker=%s: %s — stopping audio consumption",
+                            speaker,
+                            exc,
+                        )
+                        break
                 frame = _safe_get(audio_event, "frame", audio_event)
                 await push_frame(frame)
         except asyncio.CancelledError:
@@ -335,11 +392,33 @@ class CallsBotAgent:
             close_method = getattr(stream, "aclose", None) or getattr(stream, "close", None)
             if callable(close_method):
                 await _maybe_await(close_method())
+            audio_close = getattr(audio_stream, "aclose", None) or getattr(
+                audio_stream, "close", None
+            )
+            if callable(audio_close):
+                try:
+                    await _maybe_await(audio_close())
+                except Exception as exc:
+                    LOGGER.warning(
+                        "Failed to close AudioStream for speaker=%s: %s",
+                        speaker,
+                        exc,
+                    )
             if reader_task is not None:
                 reader_task.cancel()
-                await asyncio.gather(reader_task, return_exceptions=True)
+                results = await asyncio.gather(reader_task, return_exceptions=True)
+                for result in results:
+                    if isinstance(result, Exception) and not isinstance(
+                        result, asyncio.CancelledError
+                    ):
+                        LOGGER.warning(
+                            "STT reader task error for speaker=%s: %s", speaker, result
+                        )
 
     async def _on_data_received(self, *args: Any, **kwargs: Any) -> None:
+        if not self._running:
+            return
+
         event = _extract_data_event(args=args, kwargs=kwargs)
         payload = event.get("payload")
         participant = event.get("participant")
@@ -347,8 +426,18 @@ class CallsBotAgent:
         if not payload:
             return
 
+        if participant is None:
+            LOGGER.warning(
+                "Ignoring data message: participant is None "
+                "(SDK may not have provided it)"
+            )
+            return
+
         if not _is_room_admin(participant):
-            LOGGER.info("Ignoring data message from non-host participant")
+            identity = _participant_identity(participant)
+            LOGGER.info(
+                "Ignoring data message from non-host participant=%s", identity
+            )
             return
 
         try:
@@ -369,98 +458,135 @@ class CallsBotAgent:
             LOGGER.warning("Ignoring set_ai_speaking with non-boolean enabled=%r", enabled)
             return
 
-        if enabled:
-            if self.realtime_session is None:
-                started = await self.start_realtime()
-                if not started:
+        async with self._realtime_lock:
+            if enabled:
+                if self.realtime_session is None:
+                    started = await self._start_realtime_inner()
+                    if not started:
+                        await self._publish_state(
+                            enabled=False, error=AI_UNAVAILABLE_MESSAGE
+                        )
+                        return
+                await self._publish_state(enabled=True)
+                return
+
+            if self.realtime_session is not None:
+                stopped = await self._stop_realtime_inner()
+                if not stopped:
+                    await self._publish_state(
+                        enabled=False, error="Failed to stop AI session"
+                    )
                     return
-            await self._publish_state(enabled=True)
-            return
+            await self._publish_state(enabled=False)
+
+    async def _start_realtime_inner(self) -> bool:
+        """Start realtime session. Caller MUST hold ``_realtime_lock``."""
 
         if self.realtime_session is not None:
-            stopped = await self.stop_realtime()
-            if not stopped:
-                return
-        await self._publish_state(enabled=False)
+            return True
+
+        try:
+            transcript = self.stt_buffer.get_transcript(max_chars=20000)
+            instructions = SYSTEM_PROMPT_TEMPLATE.format(stt_transcript=transcript)
+            realtime_model = lk_openai.realtime.RealtimeModel(
+                voice=os.getenv("REALTIME_VOICE", "alloy"),
+                temperature=float(os.getenv("REALTIME_TEMPERATURE", "0.8")),
+                instructions=instructions,
+                modalities=["text", "audio"],
+            )
+            self.realtime_session = AgentSession(
+                llm=realtime_model,
+                vad=silero.VAD.load(),
+            )
+
+            start_method = getattr(self.realtime_session, "start", None)
+            if not callable(start_method):
+                raise RuntimeError("AgentSession.start is unavailable")
+
+            try:
+                await _maybe_await(start_method(self.ctx.room, participant=None))
+            except TypeError:
+                # SDK variant without participant parameter.
+                await _maybe_await(start_method(self.ctx.room))
+
+            LOGGER.info("Realtime session started")
+            return True
+        except Exception as error:
+            LOGGER.exception("Failed to start realtime session: %s", error)
+            if self.realtime_session is not None:
+                close = getattr(self.realtime_session, "aclose", None) or getattr(
+                    self.realtime_session, "close", None
+                )
+                if callable(close):
+                    try:
+                        await _maybe_await(close())
+                    except Exception:
+                        pass
+            self.realtime_session = None
+            return False
 
     async def start_realtime(self) -> bool:
-        lock = self._realtime_lock
-        if lock is None:
-            lock = asyncio.Lock()
-            self._realtime_lock = lock
+        async with self._realtime_lock:
+            started = await self._start_realtime_inner()
 
-        async with lock:
-            if self.realtime_session is not None:
-                return True
+        if not started:
+            await self._publish_state(
+                enabled=False,
+                error=AI_UNAVAILABLE_MESSAGE,
+            )
+        return started
 
-            try:
-                transcript = self.stt_buffer.get_transcript(max_chars=20000)
-                instructions = SYSTEM_PROMPT_TEMPLATE.format(stt_transcript=transcript)
-                realtime_model = lk_openai.realtime.RealtimeModel(
-                    voice=os.getenv("REALTIME_VOICE", "alloy"),
-                    temperature=float(os.getenv("REALTIME_TEMPERATURE", "0.8")),
-                    instructions=instructions,
-                    modalities=["text", "audio"],
-                )
-                self.realtime_session = AgentSession(
-                    llm=realtime_model,
-                    vad=silero.VAD.load(),
-                )
+    async def _stop_realtime_inner(self) -> bool:
+        """Stop realtime session. Caller MUST hold ``_realtime_lock``."""
 
-                start_method = getattr(self.realtime_session, "start", None)
-                if not callable(start_method):
-                    raise RuntimeError("AgentSession.start is unavailable")
+        if self.realtime_session is None:
+            return False
 
+        session = self.realtime_session
+
+        close_timed_out = False
+        try:
+            # Extract history BEFORE close — SDK may clear data during
+            # close(), and if close() throws, history would be lost
+            # (fixes T026-H2, T026-M3).
+            history = getattr(session, "conversation_history", None)
+            report = getattr(session, "report", None)
+            if history is None and report is not None:
+                history = _safe_get(report, "conversation_history")
+
+            for line in _extract_assistant_history_lines(history):
+                self.stt_buffer.append(text=line, speaker="CallsBot AI")
+
+            close_method = getattr(session, "aclose", None) or getattr(
+                session, "close", None
+            )
+            if callable(close_method):
                 try:
-                    await _maybe_await(start_method(self.ctx.room, participant=None))
-                except TypeError:
-                    # SDK variant without participant parameter.
-                    await _maybe_await(start_method(self.ctx.room))
+                    await asyncio.wait_for(
+                        _maybe_await(close_method()),
+                        timeout=REALTIME_CLOSE_TIMEOUT_SECONDS,
+                    )
+                except asyncio.TimeoutError:
+                    close_timed_out = True
+                    LOGGER.warning(
+                        "Realtime session close timed out after %ss",
+                        REALTIME_CLOSE_TIMEOUT_SECONDS,
+                    )
 
-                LOGGER.info("Realtime session started")
-                return True
-            except Exception as error:
-                LOGGER.exception("Failed to start realtime session: %s", error)
-                self.realtime_session = None
-                await self._publish_state(
-                    enabled=False,
-                    error=AI_UNAVAILABLE_MESSAGE,
-                )
+            if close_timed_out:
+                LOGGER.warning("Realtime session stopped with incomplete cleanup")
                 return False
-
-    async def stop_realtime(self) -> bool:
-        lock = self._realtime_lock
-        if lock is None:
-            lock = asyncio.Lock()
-            self._realtime_lock = lock
-
-        async with lock:
-            if self.realtime_session is None:
-                return False
-
-            session = self.realtime_session
+            LOGGER.info("Realtime session stopped; back to STT-only mode")
+            return True
+        except Exception as error:
+            LOGGER.exception("Failed to stop realtime session gracefully: %s", error)
+            return False
+        finally:
             self.realtime_session = None
 
-            try:
-                close_method = getattr(session, "aclose", None) or getattr(
-                    session, "close", None
-                )
-                if callable(close_method):
-                    await _maybe_await(close_method())
-
-                history = getattr(session, "conversation_history", None)
-                report = getattr(session, "report", None)
-                if history is None and report is not None:
-                    history = _safe_get(report, "conversation_history")
-
-                for line in _extract_assistant_history_lines(history):
-                    self.stt_buffer.append(text=line, speaker="CallsBot AI")
-
-                LOGGER.info("Realtime session stopped; back to STT-only mode")
-                return True
-            except Exception as error:
-                LOGGER.exception("Failed to stop realtime session gracefully: %s", error)
-                return False
+    async def stop_realtime(self) -> bool:
+        async with self._realtime_lock:
+            return await self._stop_realtime_inner()
 
     async def _publish_state(self, enabled: bool, error: Optional[str] = None) -> None:
         payload: Dict[str, Any] = {"type": "ai_speaking_state", "enabled": enabled}
@@ -476,8 +602,12 @@ class CallsBotAgent:
         try:
             await _maybe_await(method(data))
         except TypeError:
-            # Some SDK versions require keyword argument style.
-            await _maybe_await(method(payload=data))
+            try:
+                await _maybe_await(method(payload=data))
+            except Exception as exc:
+                LOGGER.warning("Failed to publish state: %s", exc)
+        except Exception as exc:
+            LOGGER.warning("Failed to publish state: %s", exc)
 
 
 async def entrypoint(ctx: JobContext) -> None:
@@ -487,6 +617,10 @@ async def entrypoint(ctx: JobContext) -> None:
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
 
+    if not os.getenv("INTERNAL_SECRET", ""):
+        LOGGER.error("INTERNAL_SECRET not configured; agent cannot authenticate with Rails API")
+        return
+
     agent = CallsBotAgent(ctx)
     started = await agent.start()
     if not started:
@@ -495,6 +629,12 @@ async def entrypoint(ctx: JobContext) -> None:
 
 
 def run() -> None:
+    try:
+        from dotenv import load_dotenv
+        load_dotenv()
+    except ImportError:
+        pass
+
     cli.run_app(
         WorkerOptions(
             entrypoint_fnc=entrypoint,

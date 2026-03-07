@@ -26,7 +26,8 @@ CallsBot — standalone видеозвонки с AI-ассистентом и T
 
 ```bash
 docker compose up                                    # запуск всех сервисов
-docker compose run --rm app bin/rails test           # тесты
+docker compose run --rm app bin/rails test           # Rails тесты
+docker compose run --rm agent-test                   # Python agent тесты
 docker compose run --rm app bin/rails db:migrate     # миграции
 docker compose run --rm app bundle install           # установка gems
 docker compose run --rm app npm install              # установка npm packages

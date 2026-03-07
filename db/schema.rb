@@ -10,16 +10,17 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_03_05_000001) do
+ActiveRecord::Schema[7.2].define(version: 2026_03_06_100001) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "plpgsql"
 
   create_table "call_summaries", force: :cascade do |t|
     t.bigint "room_id", null: false
-    t.text "summary_text", null: false
+    t.text "summary_text"
     t.text "transcript_text"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.datetime "delivered_at"
     t.index ["room_id"], name: "index_call_summaries_on_room_id", unique: true
   end
 

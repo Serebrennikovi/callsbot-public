@@ -61,12 +61,18 @@ class SummariesFlowTest < ActionDispatch::IntegrationTest
 
     assert_response :created
     summary = CallSummary.find_by!(room_id: room.id)
+    json = JSON.parse(response.body)
+    assert_equal summary.id, json["id"]
     assert_equal summary_text, summary.summary_text
     assert_equal transcript_text, summary.transcript_text
 
     assert_equal 1, sent_messages.length
     assert_equal host.telegram_id, sent_messages.first[:chat_id]
     assert_includes sent_messages.first[:text], summary_text
+    assert_includes sent_messages.first[:text], "\u{1F4DD} Meeting Summary:"
+    assert_includes sent_messages.first[:text], "S03 Integration"
+    assert_nil sent_messages.first[:parse_mode], "parse_mode must be nil for plain text summaries"
+    assert_not_nil summary.delivered_at, "delivered_at must be set after successful delivery"
   end
 
   test "duplicate summary is idempotent: one CallSummary and one telegram delivery" do
@@ -117,6 +123,37 @@ class SummariesFlowTest < ActionDispatch::IntegrationTest
     assert_equal 1, CallSummary.where(room_id: room.id).count
     assert_equal 1, sent_messages.length
     assert_equal "First summary", room.reload.call_summary.summary_text
+    assert_equal "First transcript", room.reload.call_summary.transcript_text
+  end
+
+  test "transcript-only flow: saves record but skips telegram delivery" do
+    host = User.create!(
+      telegram_id: 9_100_003,
+      name: "Transcript Host"
+    )
+    room = Room.create!(
+      room_name: "summary_transcript_only_#{SecureRandom.hex(4)}",
+      status: "ended",
+      topic: "Transcript Only Meeting",
+      host: host
+    )
+    assert_difference -> { CallSummary.count }, 1 do
+      perform_enqueued_jobs do
+        post api_summaries_path,
+             params: {
+               room_name: room.room_name,
+               transcript_text: "[host]: important discussion content"
+             },
+             headers: internal_headers,
+             as: :json
+      end
+    end
+
+    assert_response :created
+    summary = CallSummary.find_by!(room_id: room.id)
+    assert_nil summary.summary_text
+    assert_equal "[host]: important discussion content", summary.transcript_text
+    assert_nil summary.delivered_at, "delivered_at must stay nil for transcript-only records"
   end
 
   test "invalid secret returns 401 and does not create records" do
