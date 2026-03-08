@@ -1,0 +1,11 @@
+[Unit]
+Description=Run CallsBot AI watchdog every minute
+
+[Timer]
+OnBootSec=2m
+OnUnitActiveSec=1m
+Unit=callsbot-ai-monitor.service
+Persistent=true
+
+[Install]
+WantedBy=timers.target

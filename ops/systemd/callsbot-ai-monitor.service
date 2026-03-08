@@ -1,0 +1,8 @@
+[Unit]
+Description=CallsBot AI watchdog (restart if agent is not running)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash -lc 'if ! systemctl is-active --quiet callsbot-ai.service; then logger -t callsbot-ai-monitor "callsbot-ai.service inactive, restarting"; systemctl restart callsbot-ai.service; fi'

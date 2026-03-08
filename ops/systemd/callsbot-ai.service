@@ -1,0 +1,23 @@
+[Unit]
+Description=CallsBot AI agent worker
+Wants=network-online.target
+After=network-online.target docker.service
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=simple
+WorkingDirectory=/app/callsbot
+EnvironmentFile=/app/callsbot/.env.prod
+Environment=PYTHONPATH=/app/callsbot
+Environment=RAILS_API_URL=http://127.0.0.1:3000
+Environment=AGENT_NAME=
+ExecStartPre=/usr/bin/test -x /app/callsbot/.venv-agent/bin/python
+ExecStart=/app/callsbot/.venv-agent/bin/python -m agent start
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
