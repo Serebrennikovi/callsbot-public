@@ -1,8 +1,12 @@
 import React from 'react';
 import { useRoomContext } from '@livekit/components-react';
 import { useTrackToggle } from '@livekit/components-react';
-import { Track } from 'livekit-client';
+import { RoomEvent, Track } from 'livekit-client';
 import AiVoiceToggle from './AiVoiceToggle';
+import LeaveActionDialog from './LeaveActionDialog';
+
+const DISCONNECT_TIMEOUT_MS = 5000;
+const END_FOR_EVERYONE_TIMEOUT_MS = 10000;
 
 export default function CustomControlBar({ roomName, isHost, aiEnabled, hostSecret, onDisconnected }) {
   const room = useRoomContext();
@@ -11,44 +15,109 @@ export default function CustomControlBar({ roomName, isHost, aiEnabled, hostSecr
   const { enabled: screenShareEnabled, toggle: toggleScreenShare } = useTrackToggle({ source: Track.Source.ScreenShare });
   const [isLeaving, setIsLeaving] = React.useState(false);
   const [isEnding, setIsEnding] = React.useState(false);
+  const [isLeaveDialogOpen, setIsLeaveDialogOpen] = React.useState(false);
   const [endError, setEndError] = React.useState(null);
+  const endRequestControllerRef = React.useRef(null);
 
-  const handleLeave = async () => {
-    if (isLeaving) return; // Prevent double-click
-    setIsLeaving(true);
+  const disconnectSafely = React.useCallback(async () => {
+    let timeoutId;
 
     try {
-      // CRITICAL FIX: Wrap disconnect() with timeout to prevent infinite hang
-      // LiveKit SDK v2.0.0-v2.0.3 has bug where disconnect() can hang indefinitely if server unresponsive
-      // Timeout prevents UI freeze + orphaned LiveKit sessions (cascading failure on server)
+      const timeoutPromise = new Promise((_, reject) => {
+        timeoutId = setTimeout(() => reject(new Error('Disconnect timeout')), DISCONNECT_TIMEOUT_MS);
+      });
+
       await Promise.race([
         room.disconnect(),
-        new Promise((_, reject) =>
-          setTimeout(() => reject(new Error('Disconnect timeout')), 5000)
-        )
+        timeoutPromise,
       ]);
+      return true;
     } catch (error) {
       console.error('[CustomControlBar] Error disconnecting:', error);
-      // CRITICAL: If disconnect times out, manually trigger cleanup via parent callback
-      // This prevents user from being trapped on "Leaving..." screen forever
-      // Parent component (VideoRoom) passes onDisconnected which updates RoomApp state to 'ended'
       if (onDisconnected) {
         onDisconnected();
       }
+      return false;
+    } finally {
+      if (timeoutId) {
+        clearTimeout(timeoutId);
+      }
     }
+  }, [room, onDisconnected]);
+
+  const resetLeaveFlow = React.useCallback(() => {
+    if (endRequestControllerRef.current) {
+      endRequestControllerRef.current.abort();
+      endRequestControllerRef.current = null;
+    }
+    setIsLeaveDialogOpen(false);
+    setIsLeaving(false);
+    setIsEnding(false);
+    setEndError(null);
+  }, []);
+
+  React.useEffect(() => {
+    const handleRoomStatusChange = () => {
+      resetLeaveFlow();
+    };
+
+    room.on(RoomEvent.Reconnecting, handleRoomStatusChange);
+    room.on(RoomEvent.Disconnected, handleRoomStatusChange);
+
+    return () => {
+      room.off(RoomEvent.Reconnecting, handleRoomStatusChange);
+      room.off(RoomEvent.Disconnected, handleRoomStatusChange);
+      if (endRequestControllerRef.current) {
+        endRequestControllerRef.current.abort();
+        endRequestControllerRef.current = null;
+      }
+    };
+  }, [room, resetLeaveFlow]);
+
+  const handleLeaveOnlyMe = async () => {
+    if (isLeaving || isEnding) return;
+    setIsLeaving(true);
+    setEndError(null);
+
+    await disconnectSafely();
+  };
+
+  const handleLeaveClick = async () => {
+    if (isHost) {
+      if (isLeaving || isEnding) return;
+      setEndError(null);
+      setIsLeaveDialogOpen(true);
+      return;
+    }
+    await handleLeaveOnlyMe();
+  };
+
+  const handleCloseDialog = () => {
+    if (isLeaving || isEnding) return;
+    setIsLeaveDialogOpen(false);
+    setEndError(null);
   };
 
   const handleEndForEveryone = async () => {
-    if (isEnding) return;
+    if (isEnding || isLeaving) return;
     setIsEnding(true);
     setEndError(null);
+
+    const controller = new AbortController();
+    endRequestControllerRef.current = controller;
+    const timeoutId = setTimeout(() => controller.abort(), END_FOR_EVERYONE_TIMEOUT_MS);
 
     try {
       const response = await fetch(`/api/rooms/${roomName}`, {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ host_secret: hostSecret }),
+        signal: controller.signal,
       });
+      clearTimeout(timeoutId);
+      if (endRequestControllerRef.current === controller) {
+        endRequestControllerRef.current = null;
+      }
 
       if (!response.ok) {
         let errorMessage = `Failed to end room (${response.status})`;
@@ -62,26 +131,33 @@ export default function CustomControlBar({ roomName, isHost, aiEnabled, hostSecr
         return;
       }
     } catch (error) {
-      console.error('[CustomControlBar] Network error ending room for everyone:', error);
-      setEndError('Network error. Please try again.');
-      setIsEnding(false);
+      const ownsController = endRequestControllerRef.current === controller;
+      clearTimeout(timeoutId);
+      if (ownsController) {
+        endRequestControllerRef.current = null;
+      }
+      if (error?.name === 'AbortError') {
+        if (ownsController) {
+          setEndError('Request timed out. Please try again.');
+          setIsEnding(false);
+        }
+      } else {
+        console.error('[CustomControlBar] Network error ending room for everyone:', error);
+        if (ownsController) {
+          setEndError('Network error. Please try again.');
+          setIsEnding(false);
+        }
+      }
       return;
     }
 
-    // Disconnect locally only after successful server response
-    try {
-      await Promise.race([
-        room.disconnect(),
-        new Promise((_, reject) => setTimeout(() => reject(new Error('Disconnect timeout')), 5000))
-      ]);
-    } catch {
-      if (onDisconnected) onDisconnected();
-    }
+    // Keep dialog visible with "Ending..." until local disconnect finishes.
+    await disconnectSafely();
   };
 
   return (
-    <div className="fixed bottom-0 left-0 right-0 bg-gray-800 border-t border-gray-700 p-4">
-      <div className="max-w-screen-lg mx-auto flex items-center justify-center gap-4">
+    <div className="fixed bottom-0 left-0 right-0 bg-gray-800 border-t border-gray-700 p-3 sm:p-4">
+      <div className="max-w-screen-lg mx-auto flex items-center justify-center gap-3 sm:gap-4 flex-wrap">
         {/* Microphone Toggle */}
         <button
           onClick={toggleMic}
@@ -166,8 +242,8 @@ export default function CustomControlBar({ roomName, isHost, aiEnabled, hostSecr
 
         {/* Leave Room Button */}
         <button
-          onClick={handleLeave}
-          disabled={isLeaving}
+          onClick={handleLeaveClick}
+          disabled={isLeaving || isEnding}
           className="flex items-center justify-center px-6 h-14 bg-red-600 hover:bg-red-700 disabled:bg-red-800 disabled:cursor-not-allowed text-white font-medium rounded-full transition-all duration-200"
           title="Leave room"
         >
@@ -195,37 +271,17 @@ export default function CustomControlBar({ roomName, isHost, aiEnabled, hostSecr
         </button>
 
         <AiVoiceToggle isHost={isHost} aiEnabled={aiEnabled} />
-
-        {/* End for Everyone — host only */}
-        {isHost && endError && (
-          <span className="text-red-400 text-sm">{endError}</span>
-        )}
-        {isHost && (
-          <button
-            onClick={handleEndForEveryone}
-            disabled={isEnding}
-            className="flex items-center justify-center px-6 h-14 bg-orange-600 hover:bg-orange-700 disabled:bg-orange-800 disabled:cursor-not-allowed text-white font-medium rounded-full transition-all duration-200"
-            title="End call for everyone"
-          >
-            {isEnding ? (
-              <>
-                <svg className="animate-spin w-5 h-5 mr-2" fill="none" viewBox="0 0 24 24">
-                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"/>
-                </svg>
-                Ending...
-              </>
-            ) : (
-              <>
-                <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12"/>
-                </svg>
-                End for Everyone
-              </>
-            )}
-          </button>
-        )}
       </div>
+
+      <LeaveActionDialog
+        open={isLeaveDialogOpen}
+        isLeaving={isLeaving}
+        isEnding={isEnding}
+        errorMessage={endError}
+        onCancel={handleCloseDialog}
+        onLeaveOnlyMe={handleLeaveOnlyMe}
+        onEndForEveryone={handleEndForEveryone}
+      />
     </div>
   );
 }

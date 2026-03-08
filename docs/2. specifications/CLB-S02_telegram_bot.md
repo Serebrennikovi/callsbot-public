@@ -2,8 +2,8 @@
 
 **ID:** CLB-S02
 **Статус:** draft
-**Версия:** 3.7
-**Дата:** 2026-02-24
+**Версия:** 3.8
+**Дата:** 2026-03-08
 
 ---
 
@@ -28,7 +28,7 @@
 - Google Calendar deeplink (без OAuth — просто URL)
 - Лимит активных комнат на пользователя
 - Toggle AI для комнаты (inline callback-кнопка Disable/Enable AI)
-- «End for Everyone» для хоста (перенесено из S01)
+- Единая кнопка Leave: для хоста блокирующий диалог с опцией `End for Everyone` (UX revision v3.8)
 
 ### Не входит:
 - AI-агент в звонке (CLB-S03)
@@ -55,7 +55,7 @@
 | R11 | Idempotency webhooks | Проверка `update_id` в Redis | Telegram ретраит при timeout. Дедупликация по `update_id` с TTL 60 сек |
 | R12 | TTL schedule flow | 30 минут | 10 мин слишком мало — пользователь может отвлечься. 30 мин достаточно |
 | R13 | Google Calendar deeplink в TG | Inline URL-кнопка | `InlineKeyboardButton(text: "📅 Google Calendar", url: calendar_url)` рядом с Join Room |
-| R14 | End for Everyone | Только для хоста (roomAdmin) | Перенесено из S01. В S01 нет хоста — все равны. Host "End for Everyone" вызывает DELETE /api/rooms с host_secret |
+| R14 | Leave UX для хоста | Одна кнопка `Leave Room` + host-диалог | Supersedes v3.7 two-button UX. Хост сначала выбирает действие (`Leave only me` или `End for everyone`), затем выполняется `disconnect` или `DELETE /api/rooms` с `host_secret` |
 | R15 | host_secret в логах | Filter parameters | `host_secret` и `hs` добавлены в `Rails.application.config.filter_parameters` для предотвращения утечки в server logs |
 | R16 | Отключение AI для комнаты | Inline callback-кнопка в TG | Хост может отключить/включить AI для конкретной комнаты из Telegram-сообщения. `rooms.ai_enabled` toggle → агент проверяет при подключении. Кнопка: 🤖 Disable AI ↔ 🤖 Enable AI |
 
@@ -556,37 +556,54 @@ Inline-кнопки:
 
 ---
 
-## "End for Everyone" (host only)
+## Leave action для хоста (unified UX, v3.8)
 
-Перенесено из S01. В S01 нет хоста — все участники равны (только "Leave Room"). В S02 хост (roomAdmin) получает дополнительную кнопку.
+В v3.8 двухкнопочный UX (`Leave Room` + `End for Everyone`) заменён на единый entrypoint: одна кнопка `Leave Room` для всех участников.
+
+Для гостя клик выполняет обычный выход. Для хоста клик открывает блокирующий диалог с выбором:
+- `Cancel`
+- `Leave only me`
+- `End for everyone`
+
+Это изменение закрывает UX-gap из review CLB-T018: отсутствие явного подтверждения перед завершением комнаты для всех.
 
 ### Changes to CustomControlBar (from S01)
 
 ```jsx
-// Added to CustomControlBar in S02:
-function CustomControlBar({ roomName, isHost }) {
+// v3.8 unified leave flow:
+function CustomControlBar({ roomName, isHost, hostSecret }) {
   // ... mic, cam from S01 ...
+  const [leaveDialogOpen, setLeaveDialogOpen] = useState(false);
 
-  async function handleLeave() {
+  async function handleLeaveOnlyMe() {
     await room.disconnect();
   }
 
-  async function handleEndRoom() {
-    // Host ends room for everyone — passes host_secret for auth
-    const hs = new URLSearchParams(window.location.search).get("hs");
+  async function handleEndForEveryone() {
     await fetch(`/api/rooms/${roomName}`, {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ host_secret: hs }),
+      body: JSON.stringify({ host_secret: hostSecret }),
     });
+    await room.disconnect();
+  }
+
+  function handleLeaveClick() {
+    if (!isHost) return handleLeaveOnlyMe();
+    setLeaveDialogOpen(true);
   }
 
   return (
     <div className="control-bar">
       {/* mic, cam buttons from S01 */}
-      <button className="leave-btn" onClick={handleLeave}>Leave Room</button>
-      {isHost && (
-        <button className="end-btn" onClick={handleEndRoom}>End for Everyone</button>
+      <button className="leave-btn" onClick={handleLeaveClick}>Leave Room</button>
+
+      {isHost && leaveDialogOpen && (
+        <LeaveActionDialog
+          onCancel={() => setLeaveDialogOpen(false)}
+          onLeaveOnlyMe={handleLeaveOnlyMe}
+          onEndForEveryone={handleEndForEveryone}
+        />
       )}
     </div>
   );
@@ -600,9 +617,9 @@ function CustomControlBar({ roomName, isHost }) {
 3. `RoomApp` passes `hostSecret` to `handleJoin` → includes in POST /api/token body
 4. Token API returns `{ token, server_url, identity, is_host: true/false }`
 5. `RoomApp` stores `isHost` in state → passes to `VideoRoom` → `CustomControlBar`
-6. Host sees "Leave Room" + "End for Everyone". Guest sees only "Leave Room".
+6. Host sees one `Leave Room` button + host dialog on click. Guest sees one `Leave Room` button and exits immediately.
 
-> **Security:** `host_secret` is passed as POST body (not URL) to token API. `End for Everyone` sends `host_secret` in DELETE body. Server validates before acting.
+> **Security:** `host_secret` is passed as POST body (not URL) to token API. `End for everyone` sends `host_secret` in DELETE body. Server validates before acting.
 
 ---
 
@@ -887,7 +904,7 @@ end
 | Текстовая правка | После парса ответить «лучше в 16:00» → время обновлено |
 | Inline-кнопки | ✅ создаёт, ✏️ спрашивает, ❌ отменяет |
 | Host в комнате | Хост имеет admin-привилегии (может удалить комнату) |
-| End for Everyone | Host sees button, guest does not. Host click → room ends for all |
+| End for Everyone | Host sees one Leave button → host dialog → End for everyone. Guest exits only self |
 | Google Calendar | Deeplink opens Google Calendar with correct time and join URL |
 
 ---
@@ -943,7 +960,10 @@ end
 - [ ] Google Calendar deeplink — inline URL button (not text)
 - [ ] ParseScheduleService: request_timeout: 5 sec, rescue Faraday::Error with "try again in a minute"
 - [ ] Typing action (sendChatAction) before calling ParseScheduleService
-- [ ] **"End for Everyone" button — only for host (roomAdmin) in CustomControlBar**
+- [ ] **Одна кнопка `Leave Room` в CustomControlBar для всех ролей; для host — блокирующий диалог (`Cancel` / `Leave only me` / `End for everyone`)**
+- [ ] **Host dialog: `Escape` закрывает диалог, поведение backdrop определено**
+- [ ] **Host dialog: `End for everyone` использует `DELETE /api/rooms/:room_name` + `host_secret` + request timeout (AbortController)**
+- [ ] **Host dialog: loading/disabled state на время `Leaving...`/`Ending...`**
 - [ ] **isHost prop flows: URL ?hs= → POST token body → response is_host → React state → CustomControlBar**
 - [ ] **host_secret added to Rails filter_parameters (prevents log leaks)**
 - [ ] **answer_callback_query in ensure block (always clears loading spinner)**
@@ -989,3 +1009,4 @@ end
 | [CLB-T017](../3.%20tasks/Done/S02/CLB-T017_s02_send_reminder_job_done.md) | SendReminderJob — напоминания за 10 мин | ✅ done |
 | [CLB-T018](../3.%20tasks/S02/CLB-T018_s02_host_token_end_for_everyone.md) | Host Token + End for Everyone | draft |
 | [CLB-T019](../3.%20tasks/S02/CLB-T019_s02_integration_tests.md) | Интеграционные тесты S02 | draft |
+| [CLB-T036](../3.%20tasks/Done/S02/CLB-T036_s02_unified_leave_button_host_dialog_done.md) | Unified Leave UX: host dialog вместо второй кнопки | ✅ done |

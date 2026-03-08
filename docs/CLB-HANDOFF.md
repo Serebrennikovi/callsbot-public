@@ -4,7 +4,7 @@
 **Статус:** Setup
 **Архитектура:** см. [CLB-architecture.md](CLB-architecture.md)
 **История:** см. [CLB-CHANGELOG.md](CLB-CHANGELOG.md)
-**Последнее обновление:** 2026-03-07 — CLB-T029 follow-up ✅ (закрыты high gaps review #2 в integration tests, синхронизированы HANDOFF/CHANGELOG/task done-file)
+**Последнее обновление:** 2026-03-08 — CLB-T036 ✅ (единая кнопка Leave + host-диалог, 2 code review passes)
 
 ---
 
@@ -67,6 +67,7 @@
 
 | Задача | Описание | Дата |
 |--------|----------|------|
+| CLB-T036 | Единая кнопка Leave + host-диалог: убрана отдельная "End for Everyone", добавлен `LeaveActionDialog` (Cancel/Leave only me/End for everyone), focus trap, AbortController timeout, loading states, room event reset. 2 code review passes (6→2 issues). | 2026-03-08 |
 | CLB-T029 | Интеграционные тесты S03: `test/integration/summaries_flow_test.rb` (full flow/idempotency/401/404 + response JSON id) + `agent/tests/test_integration.py` (13 tests: retry, skip, realtime-shutdown, summary-timeout fallback, shutdown-timeout, audio_tasks cleanup, start/shutdown handler registration) | 2026-03-07 |
 | CLB-T028 | React AI Voice toggle UI: `AiVoiceToggle` (host button + guest indicator), reliable data message `set_ai_speaking`, ack `ai_speaking_state`, pending+5s timeout, `ai_enabled` prop flow (`/api/token` → RoomApp → VideoRoom → CustomControlBar) | 2026-03-05 |
 | CLB-T027 | Python Agent summary pipeline: `generate_summary()` via GPT-4o Chat Completions, shutdown callback (stop_realtime → full transcript → summary → POST), `post_summary()` with retry 1/2/4 on 5xx+connection errors, unit tests (`test_summary`, `test_api_client`, `test_agent_realtime`) | 2026-03-05 |
@@ -104,6 +105,14 @@
 ---
 
 ## Текущая работа
+
+### UX Fix: Unified Leave Button (P0)
+
+Спека: [CLB-S02_telegram_bot.md](2.%20specifications/CLB-S02_telegram_bot.md) (v3.8, R14)
+
+| Задача | Описание | Размер | Зависит от | Статус |
+|--------|----------|--------|------------|--------|
+| ~~[CLB-T036](3.%20tasks/Done/S02/CLB-T036_s02_unified_leave_button_host_dialog_done.md)~~ | ~~Единая кнопка Leave + host-диалог (заменяет две кнопки Leave/End)~~ | M | T018, T028 | ✅ 2026-03-08 |
 
 ### Deploy на VPS (P0 — критично!)
 
