@@ -70,6 +70,22 @@ services:
     env_file:
       - .env
 
+  storybook:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    command: sh -lc "if [ ! -x node_modules/.bin/storybook ]; then npm install; fi && npm run storybook"
+    volumes:
+      - .:/rails
+      - bundle_cache:/usr/local/bundle
+      - node_modules:/rails/node_modules
+    ports:
+      - "6006:6006"
+    environment:
+      RAILS_ENV: development
+    stdin_open: true
+    tty: true
+
   agent-test:
     build:
       context: ./agent

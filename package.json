@@ -5,10 +5,19 @@
     "build": "esbuild app/javascript/application.js app/javascript/entrypoints/room.js --bundle --minify --format=iife --outdir=app/assets/builds --entry-names=[name] --loader:.js=jsx --loader:.jsx=jsx",
     "build:dev": "esbuild app/javascript/application.js app/javascript/entrypoints/room.js --bundle --sourcemap --format=iife --outdir=app/assets/builds --entry-names=[name] --loader:.js=jsx --loader:.jsx=jsx",
     "build:css": "npx @tailwindcss/cli -i ./app/assets/stylesheets/application.tailwind.css -o ./app/assets/builds/application.css --minify",
-    "build:analyze": "esbuild app/javascript/application.js app/javascript/entrypoints/room.js --bundle --minify --format=iife --outdir=app/assets/builds --entry-names=[name] --loader:.js=jsx --loader:.jsx=jsx --metafile=app/assets/builds/meta.json --analyze"
+    "build:analyze": "esbuild app/javascript/application.js app/javascript/entrypoints/room.js --bundle --minify --format=iife --outdir=app/assets/builds --entry-names=[name] --loader:.js=jsx --loader:.jsx=jsx --metafile=app/assets/builds/meta.json --analyze",
+    "storybook": "storybook dev -p 6006 --host 0.0.0.0 --ci",
+    "build-storybook": "storybook build"
   },
   "devDependencies": {
-    "esbuild": "^0.19.0"
+    "@storybook/addon-essentials": "8.6.14",
+    "@storybook/addon-interactions": "8.6.14",
+    "@storybook/react-vite": "8.6.14",
+    "@storybook/test": "8.6.14",
+    "@tailwindcss/vite": "^4.1.13",
+    "esbuild": "^0.19.0",
+    "storybook": "8.6.14",
+    "vite": "^5.4.14"
   },
   "dependencies": {
     "@hotwired/stimulus": "^3.2.0",

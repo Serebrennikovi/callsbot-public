@@ -2,7 +2,7 @@
 
 > Standalone видеозвонки с AI-агентом и Telegram-ботом.
 > **Статус:** active
-> **Последнее обновление:** 2026-03-05 (v4.0 — S01/S02/S03/S04 реализованы, включая AI pipeline и production deploy automation)
+> **Последнее обновление:** 2026-03-08 (v4.1 — добавлен production runtime/monitoring для callsbot-ai)
 
 ---
 
@@ -53,6 +53,66 @@
                    │  /mycalls    │
                    └──────────────┘
 ```
+
+---
+
+## Production Server (Max)
+
+| Параметр | Значение |
+|----------|----------|
+| **IP** | 65.108.154.202 |
+| **Провайдер** | Hetzner Cloud (Helsinki, hel1) |
+| **OS** | Ubuntu 24.04 LTS |
+| **CPU/RAM/Disk** | 2 vCPU / 2 GB / 38 GB SSD |
+| **Docker** | 29.2.1, Compose v5.0.2 |
+| **Путь проекта** | `/app/callsbot/` |
+| **Ingress** | ngrok tunnel (systemd): `clbcalls.ngrok.app` → `:3000` |
+| **AI worker runtime** | systemd: `callsbot-ai.service` (`python -m agent start`) |
+
+### SSH доступ
+
+```bash
+ssh -i ~/.ssh/max_server root@65.108.154.202
+```
+
+### Deploy
+
+```bash
+# На сервере:
+cd /app/callsbot && bash scripts/deploy.sh
+# git pull → build → restart → migrations → health check
+```
+
+### AI Agent Runtime (production)
+
+- AI-агент запускается **вне docker-compose** как отдельный systemd unit: `callsbot-ai.service`
+- Команда: `/app/callsbot/.venv-agent/bin/python -m agent start` (`PYTHONPATH=/app/callsbot`)
+- `AGENT_NAME` в unit-файле задан пустым (`Environment=AGENT_NAME=`), чтобы worker принимал room-jobs с `agentName: ""` от LiveKit auto-dispatch
+- Переменные берутся из `/app/callsbot/.env.prod`
+- `INTERNAL_SECRET` обязателен: без него agent не может пройти `X-Internal-Secret` auth к `GET /api/rooms/:room_name/info` и `POST /api/summaries`
+- Internal HTTP вызовы агента к Rails идут с `X-Forwarded-Proto: https`, чтобы избежать `301` от `force_ssl` при `RAILS_API_URL=http://127.0.0.1:3000`
+- Реализация realtime mode в `agent/agent.py` поддерживает разные SDK-подписи `RealtimeModel`/`AgentSession.start` (совместимость с API drift в `livekit-agents` 1.x)
+- Автомониторинг: `callsbot-ai-monitor.timer` (каждую минуту проверяет `callsbot-ai.service` и перезапускает при `inactive`)
+- Подробный разбор production-инцидента AI toggle (2026-03-08): `docs/5. unsorted/CLB-AI-toggle-production-incident-2026-03-08.md`
+
+Операционные команды:
+```bash
+# Статус и логи
+systemctl status callsbot-ai.service --no-pager
+journalctl -u callsbot-ai.service -n 100 --no-pager
+
+# Watchdog
+systemctl status callsbot-ai-monitor.timer --no-pager
+systemctl list-timers | grep callsbot-ai-monitor
+```
+
+### Соседние сервисы на том же сервере
+
+| Сервис | Порт | Описание |
+|--------|------|----------|
+| 3X-UI (VPN) | 443 | VLESS Reality + Xray |
+| tmb-bot (TGB) | 5432 | Telegram MCP Bridge |
+| Sternmeister | 8000 | WhatsApp bot (ngrok) |
 
 ---
 

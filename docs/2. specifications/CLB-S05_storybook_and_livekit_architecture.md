@@ -190,8 +190,8 @@ app/javascript/
 
 ## Рекомендуемая декомпозиция задач
 
-- `CLB-T037` (L): Storybook инфраструктура и базовая конфигурация + базовый mock-layer для LiveKit + Docker run mode.
-- `CLB-T038` (M): Stories для UI-компонентов без LiveKit context (`GuestJoinForm`, `ErrorDisplay`, `LeaveActionDialog`).
+- `CLB-T037` (L): ✅ Storybook инфраструктура и базовая конфигурация + базовый mock-layer для LiveKit + Docker run mode.
+- `CLB-T038` (M): ✅ Stories для UI-компонентов без LiveKit context (`GuestJoinForm`, `ErrorDisplay`, `LeaveActionDialog`).
 - `CLB-T039` (L): Stories для LiveKit-зависимых компонентов (`AiVoiceToggle`, `CustomControlBar`, `VideoRoom`, `RoomApp`, `ErrorBoundary`) и моков LiveKit/network-состояний.
 - `CLB-T040` (S): Расширение `CLB-architecture.md` секцией `LiveKit в CallsBot`, синхронизация ссылок.
 

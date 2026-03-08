@@ -4,7 +4,7 @@
 **Статус:** Setup
 **Архитектура:** см. [CLB-architecture.md](CLB-architecture.md)
 **История:** см. [CLB-CHANGELOG.md](CLB-CHANGELOG.md)
-**Последнее обновление:** 2026-03-08 — CLB-T036 ✅ (единая кнопка Leave + host-диалог, 2 code review passes)
+**Последнее обновление:** 2026-03-08 — CLB-T038 ✅ (Stories для базовых UI-компонентов Storybook)
 
 ---
 
@@ -46,6 +46,8 @@
 | CLB-S01 | [CLB-S01_video_room_by_link.md](2.%20specifications/CLB-S01_video_room_by_link.md) | Видеокомната по ссылке (Rails + LiveKit + React-остров) | `draft` | v3.0 |
 | CLB-S02 | [CLB-S02_telegram_bot.md](2.%20specifications/CLB-S02_telegram_bot.md) | Telegram-бот (/call, /schedule, напоминания, Google Calendar deeplink) | `draft` | v3.7 |
 | CLB-S03 | [CLB-S03_ai_agent.md](2.%20specifications/CLB-S03_ai_agent.md) | AI-агент (двухрежимный: Whisper STT + OpenAI Realtime) | `draft` | v3.6 |
+| CLB-S04 | [CLB-S04_production_deployment.md](2.%20specifications/CLB-S04_production_deployment.md) | Production deployment на VPS | `draft` | v1.0 |
+| CLB-S05 | [CLB-S05_storybook_and_livekit_architecture.md](2.%20specifications/CLB-S05_storybook_and_livekit_architecture.md) | Storybook каталог UI + расширение LiveKit архитектуры | `draft` | v1.1 |
 
 ### Справочники
 
@@ -67,6 +69,8 @@
 
 | Задача | Описание | Дата |
 |--------|----------|------|
+| CLB-T038 | Stories для базовых UI-компонентов Storybook: `GuestJoinForm`, `ErrorDisplay`, `LeaveActionDialog` (happy-path + edge/error состояния), сборка `build-storybook` в Docker, runtime-код без изменений. | 2026-03-08 |
+| CLB-T037 | Storybook инфраструктура: Storybook 8.6 + `@storybook/react-vite` + Tailwind 4 (`@tailwindcss/vite`) + Docker сервис (порт 6006) + mock-layer LiveKit (`useSyncExternalStore`, scenarios toolbar, reactive track state, error propagation). 4 code review passes (9→10→9→9 issues, финал: 0 CRITICAL/HIGH). | 2026-03-08 |
 | CLB-T036 | Единая кнопка Leave + host-диалог: убрана отдельная "End for Everyone", добавлен `LeaveActionDialog` (Cancel/Leave only me/End for everyone), focus trap, AbortController timeout, loading states, room event reset. 2 code review passes (6→2 issues). | 2026-03-08 |
 | CLB-T029 | Интеграционные тесты S03: `test/integration/summaries_flow_test.rb` (full flow/idempotency/401/404 + response JSON id) + `agent/tests/test_integration.py` (13 tests: retry, skip, realtime-shutdown, summary-timeout fallback, shutdown-timeout, audio_tasks cleanup, start/shutdown handler registration) | 2026-03-07 |
 | CLB-T028 | React AI Voice toggle UI: `AiVoiceToggle` (host button + guest indicator), reliable data message `set_ai_speaking`, ack `ai_speaking_state`, pending+5s timeout, `ai_enabled` prop flow (`/api/token` → RoomApp → VideoRoom → CustomControlBar) | 2026-03-05 |
@@ -105,6 +109,17 @@
 ---
 
 ## Текущая работа
+
+### CLB-S05: Storybook + LiveKit Architecture (P1)
+
+Спека: [CLB-S05_storybook_and_livekit_architecture.md](2.%20specifications/CLB-S05_storybook_and_livekit_architecture.md) (v1.1)
+
+| Задача | Описание | Размер | Зависит от | Статус |
+|--------|----------|--------|------------|--------|
+| ~~[CLB-T037](3.%20tasks/S05/Done/CLB-T037_s05_storybook_infrastructure_setup_done.md)~~ | ~~Storybook инфраструктура (Storybook 8 + react-vite builder + Tailwind4 + Docker run mode + `.storybook/mocks`)~~ | L | — | ✅ 2026-03-08 |
+| ~~[CLB-T038](3.%20tasks/Done/S05/CLB-T038_s05_storybook_base_components_stories_done.md)~~ | ~~Stories для базовых UI-компонентов без LiveKit context (`GuestJoinForm`, `ErrorDisplay`, `LeaveActionDialog`)~~ | M | T037 | ✅ 2026-03-08 |
+| [CLB-T039](3.%20tasks/S05/CLB-T039_s05_storybook_room_flows_and_livekit_mocks.md) | Stories для LiveKit/network-компонентов (`AiVoiceToggle`, `CustomControlBar`, `VideoRoom`, `RoomApp`, `ErrorBoundary`) | L | T037 | `draft` |
+| [CLB-T040](3.%20tasks/S05/CLB-T040_s05_livekit_architecture_section_expansion.md) | Консолидация секции `LiveKit в CallsBot` в архитектуре и синхронизация ссылок | S | — | `draft` |
 
 ### UX Fix: Unified Leave Button (P0)
 
@@ -268,4 +283,4 @@ docker compose run --rm -e RAILS_ENV=test app bin/rails test
 
 ---
 
-_Последнее обновление: 2026-03-05 (CLB-T028 accepted — React AI Voice toggle UI done)_
+_Последнее обновление: 2026-03-08 (CLB-T037 accepted — Storybook инфраструктура done)_
