@@ -1,24 +1,9 @@
-# README
+# CallsBot
 
-This README would normally document whatever steps are necessary to get the
-application up and running.
+## Storybook
 
-Things you may want to cover:
+- Local: `npm run storybook` (`http://localhost:6006`)
+- Docker: `docker compose up storybook`
+- Static build: `npm run build-storybook`
 
-* Ruby version
-
-* System dependencies
-
-* Configuration
-
-* Database creation
-
-* Database initialization
-
-* How to run the test suite
-
-* Services (job queues, cache servers, search engines, etc.)
-
-* Deployment instructions
-
-* ...
+Detailed guide: `docs/4. guides/storybook_guide.md`.

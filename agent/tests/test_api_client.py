@@ -242,7 +242,10 @@ class PostSummaryTest(unittest.IsolatedAsyncioTestCase):
                 "transcript_text": "[host]: hello",
             },
         )
-        self.assertEqual(post_calls[0]["headers"], {"X-Internal-Secret": "secret"})
+        self.assertEqual(
+            post_calls[0]["headers"],
+            {"X-Internal-Secret": "secret", "X-Forwarded-Proto": "https"},
+        )
         self.assertEqual(sleep_calls, [])
 
     async def test_retry_on_5xx_then_success(self):

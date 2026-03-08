@@ -64,6 +64,27 @@ class AgentRealtimeTest(unittest.IsolatedAsyncioTestCase):
             {"type": "ai_speaking_state", "enabled": True},
         )
 
+    async def test_enable_from_host_identity_without_permissions_is_allowed(self):
+        agent = self.make_agent()
+        calls = []
+
+        async def fake_start():
+            calls.append("start")
+            agent.realtime_session = object()
+            return True
+
+        with patch.object(agent, "_start_realtime_inner", new=fake_start):
+            await agent._on_data_received(
+                b'{"type":"set_ai_speaking","enabled":true}',
+                SimpleNamespace(identity="host_qwerty1"),
+            )
+
+        self.assertEqual(calls, ["start"])
+        self.assertEqual(
+            self.parse_last_published(agent),
+            {"type": "ai_speaking_state", "enabled": True},
+        )
+
     async def test_disable_from_host_stops_realtime_and_confirms_state(self):
         agent = self.make_agent()
         agent.realtime_session = object()
@@ -96,6 +117,16 @@ class AgentRealtimeTest(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(agent.ctx.room.local_participant.published, [])
 
+    async def test_enable_from_guest_identity_without_permissions_is_ignored(self):
+        agent = self.make_agent()
+
+        await agent._on_data_received(
+            b'{"type":"set_ai_speaking","enabled":true}',
+            SimpleNamespace(identity="guest_qwerty1"),
+        )
+
+        self.assertEqual(agent.ctx.room.local_participant.published, [])
+
     async def test_invalid_json_is_ignored(self):
         agent = self.make_agent()
 
@@ -115,6 +146,18 @@ class AgentRealtimeTest(unittest.IsolatedAsyncioTestCase):
         )
 
         self.assertEqual(agent.ctx.room.local_participant.published, [])
+
+    def test_is_final_stt_event_accepts_final_transcript_string(self):
+        event = SimpleNamespace(type="SpeechEventType.FINAL_TRANSCRIPT")
+        self.assertTrue(agent_module._is_final_stt_event(event))
+
+    def test_is_final_stt_event_accepts_final_transcript_enum_shape(self):
+        event = SimpleNamespace(type=SimpleNamespace(name="FINAL_TRANSCRIPT"))
+        self.assertTrue(agent_module._is_final_stt_event(event))
+
+    def test_is_final_stt_event_rejects_interim_transcript(self):
+        event = SimpleNamespace(type="SpeechEventType.INTERIM_TRANSCRIPT")
+        self.assertFalse(agent_module._is_final_stt_event(event))
 
     async def test_start_realtime_uses_transcript_and_system_prompt(self):
         agent = self.make_agent()

@@ -97,9 +97,18 @@ class FakeCtx:
         self.handlers[event_name] = handler
 
 
+class FakeCtxWithAddShutdownCallback(FakeCtx):
+    def __init__(self, room_name="room-integration"):
+        super().__init__(room_name=room_name)
+        self.shutdown_callbacks = []
+
+    def add_shutdown_callback(self, callback):
+        self.shutdown_callbacks.append(callback)
+
+
 class AgentIntegrationTest(unittest.IsolatedAsyncioTestCase):
-    def make_agent(self, room_name="room-integration"):
-        return agent_module.CallsBotAgent(FakeCtx(room_name=room_name))
+    def make_agent(self, room_name="room-integration", ctx_cls=FakeCtx):
+        return agent_module.CallsBotAgent(ctx_cls(room_name=room_name))
 
     async def test_start_registers_shutdown_handler_for_supported_rooms(self):
         agent = self.make_agent("hosted-room")
@@ -116,7 +125,34 @@ class AgentIntegrationTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(started)
         self.assertEqual(agent.ctx.connect_calls, [test-token])
         self.assertIn("shutdown", agent.ctx.handlers)
-        self.assertEqual(agent.ctx.handlers["shutdown"], agent._on_shutdown)
+        shutdown_handler = agent.ctx.handlers["shutdown"]
+        self.assertTrue(callable(shutdown_handler))
+        shutdown_handler()
+        await asyncio.sleep(0)
+        self.assertFalse(agent._running)
+        self.assertTrue(agent._stop_event.is_set())
+
+    async def test_start_registers_async_shutdown_callback_when_ctx_supports_it(self):
+        agent = self.make_agent(
+            "hosted-room-add-shutdown",
+            ctx_cls=FakeCtxWithAddShutdownCallback,
+        )
+
+        async def fake_check_room_info(room_name, api_url, secret):
+            self.assertEqual(room_name, "hosted-room-add-shutdown")
+            self.assertTrue(api_url.startswith("http://"))
+            self.assertIsInstance(secret, str)
+            return {"has_host": True, "ai_enabled": True}
+
+        with patch.object(agent_module, "check_room_info", new=fake_check_room_info):
+            started = await agent.start()
+
+        self.assertTrue(started)
+        self.assertEqual(agent.ctx.connect_calls, [test-token])
+        self.assertEqual(len(agent.ctx.shutdown_callbacks), 1)
+        await agent.ctx.shutdown_callbacks[0]()
+        self.assertFalse(agent._running)
+        self.assertTrue(agent._stop_event.is_set())
 
     async def test_empty_call_skips_summary_post(self):
         agent = self.make_agent("empty-call-room")
@@ -175,7 +211,11 @@ class AgentIntegrationTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sleep_calls, [1])
         self.assertEqual(fake_client.calls[0]["url"], "http://rails.example/api/summaries")
         self.assertEqual(
-            fake_client.calls[0]["headers"], {"X-Internal-Secret": "integration_secret"}
+            fake_client.calls[0]["headers"],
+            {
+                "X-Internal-Secret": "integration_secret",
+                "X-Forwarded-Proto": "https",
+            },
         )
         self.assertEqual(fake_client.calls[0]["json"]["room_name"], "retry-room")
         self.assertEqual(

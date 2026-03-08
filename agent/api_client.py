@@ -15,6 +15,7 @@ CHECK_ROOM_INFO_RETRY_BASE_DELAY_SECONDS = 1
 POST_SUMMARY_MAX_ATTEMPTS = 4
 POST_SUMMARY_TIMEOUT_SECONDS = 30.0
 POST_SUMMARY_RETRY_BASE_DELAY_SECONDS = 1
+INTERNAL_REQUEST_HEADERS = {"X-Forwarded-Proto": "https"}
 
 
 def _build_room_info_url(api_url: str, room_name: str) -> str:
@@ -32,7 +33,10 @@ async def check_room_info(room_name: str, api_url: str, secret: str) -> dict:
     """Fetch room info to decide whether the agent should stay in room."""
 
     url = _build_room_info_url(api_url=api_url, room_name=room_name)
-    headers = {"X-Internal-Secret": secret}
+    headers = {
+        "X-Internal-Secret": secret,
+        **INTERNAL_REQUEST_HEADERS,
+    }
     last_error_type = "unknown"
 
     async with httpx.AsyncClient(timeout=CHECK_ROOM_INFO_TIMEOUT_SECONDS) as client:
@@ -111,7 +115,10 @@ async def post_summary(
     """POST summary payload to Rails API with retries for transient failures."""
 
     url = _build_summary_url(api_url=api_url)
-    headers = {"X-Internal-Secret": secret}
+    headers = {
+        "X-Internal-Secret": secret,
+        **INTERNAL_REQUEST_HEADERS,
+    }
     payload: dict = {
         "room_name": room_name,
         "transcript_text": transcript_text,

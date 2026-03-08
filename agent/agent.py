@@ -11,6 +11,7 @@ from typing import Any, Awaitable, Callable, Dict, Iterable, List, Optional
 
 from livekit import rtc
 from livekit.agents import AutoSubscribe, JobContext, WorkerOptions, cli
+from livekit.agents import voice as lk_voice
 from livekit.agents.voice import AgentSession
 from livekit.plugins import openai as lk_openai
 from livekit.plugins import silero
@@ -54,15 +55,63 @@ def _maybe_await(result: Any) -> Awaitable[Any]:
 def _register_event(target: Any, event_name: str, handler: Callable[..., Any]) -> None:
     """Register event handler for callback- and decorator-style SDKs."""
 
+    callback = _wrap_event_handler(handler=handler, event_name=event_name)
     on_method = getattr(target, "on", None)
     if not callable(on_method):
         raise RuntimeError("Object does not support .on(event, handler)")
     try:
-        on_method(event_name, handler)
+        on_method(event_name, callback)
         return
     except TypeError:
         decorator = on_method(event_name)
-        decorator(handler)
+        decorator(callback)
+
+
+def _register_shutdown_handler(ctx: Any, handler: Callable[..., Any]) -> None:
+    """Register shutdown handler across SDK variants."""
+
+    add_shutdown_callback = getattr(ctx, "add_shutdown_callback", None)
+    if callable(add_shutdown_callback):
+        add_shutdown_callback(handler)
+        return
+
+    on_shutdown = getattr(ctx, "on_shutdown", None)
+    if callable(on_shutdown):
+        try:
+            on_shutdown(handler)
+            return
+        except TypeError:
+            decorator = on_shutdown()
+            decorator(handler)
+            return
+
+    _register_event(ctx, "shutdown", handler)
+
+
+def _wrap_event_handler(handler: Callable[..., Any], event_name: str) -> Callable[..., Any]:
+    """Adapt async handlers for SDKs that require synchronous callbacks."""
+
+    if not inspect.iscoroutinefunction(handler):
+        return handler
+
+    def _callback(*args: Any, **kwargs: Any) -> None:
+        try:
+            task = asyncio.create_task(handler(*args, **kwargs))
+        except RuntimeError:
+            LOGGER.exception("Failed to schedule async event handler for %s", event_name)
+            return
+
+        def _on_done(done_task: asyncio.Task[Any]) -> None:
+            try:
+                done_task.result()
+            except asyncio.CancelledError:
+                return
+            except Exception:
+                LOGGER.exception("Async event handler failed for %s", event_name)
+
+        task.add_done_callback(_on_done)
+
+    return _callback
 
 
 def _safe_get(mapping_or_obj: Any, key: str, default: Any = None) -> Any:
@@ -114,9 +163,15 @@ def _extract_data_event(
 
 def _is_room_admin(participant: Any) -> bool:
     permissions = _safe_get(participant, "permissions")
-    return bool(
+    if bool(
         _safe_get(permissions, "room_admin") or _safe_get(permissions, "roomAdmin")
-    )
+    ):
+        return True
+
+    # LiveKit Python SDK does not always expose room_admin on data_received
+    # participant objects. Host identities are minted by Rails as host_*.
+    identity = _participant_identity(participant)
+    return identity.startswith("host_")
 
 
 def _extract_stt_text(event: Any) -> Optional[str]:
@@ -134,8 +189,23 @@ def _extract_stt_text(event: Any) -> Optional[str]:
 
 
 def _is_final_stt_event(event: Any) -> bool:
-    event_type = str(_safe_get(event, "type", "")).lower()
-    if event_type in ("final", "speech_final", "recognition_final"):
+    event_type_raw = _safe_get(event, "type", "")
+    event_type = str(event_type_raw).lower()
+    if event_type in (
+        "final",
+        "speech_final",
+        "recognition_final",
+        "final_transcript",
+        "speecheventtype.final_transcript",
+    ):
+        return True
+
+    event_type_name = _safe_get(event_type_raw, "name")
+    if isinstance(event_type_name, str) and event_type_name.lower() == "final_transcript":
+        return True
+
+    event_type_value = _safe_get(event_type_raw, "value")
+    if isinstance(event_type_value, str) and event_type_value.lower() == "final_transcript":
         return True
 
     is_final = _safe_get(event, "is_final")
@@ -214,7 +284,7 @@ class CallsBotAgent:
 
         _register_event(self.ctx.room, "track_subscribed", self._on_track_subscribed)
         _register_event(self.ctx.room, "data_received", self._on_data_received)
-        _register_event(self.ctx, "shutdown", self._on_shutdown)
+        _register_shutdown_handler(self.ctx, self._on_shutdown)
         LOGGER.info("Agent connected to room=%s (STT-only mode)", self.ctx.room.name)
         return True
 
@@ -458,6 +528,12 @@ class CallsBotAgent:
             LOGGER.warning("Ignoring set_ai_speaking with non-boolean enabled=%r", enabled)
             return
 
+        LOGGER.info(
+            "Received set_ai_speaking enabled=%s from participant=%s",
+            enabled,
+            _participant_identity(participant),
+        )
+
         async with self._realtime_lock:
             if enabled:
                 if self.realtime_session is None:
@@ -488,26 +564,58 @@ class CallsBotAgent:
         try:
             transcript = self.stt_buffer.get_transcript(max_chars=20000)
             instructions = SYSTEM_PROMPT_TEMPLATE.format(stt_transcript=transcript)
-            realtime_model = lk_openai.realtime.RealtimeModel(
-                voice=os.getenv("REALTIME_VOICE", "alloy"),
-                temperature=float(os.getenv("REALTIME_TEMPERATURE", "0.8")),
-                instructions=instructions,
-                modalities=["text", "audio"],
+            model_kwargs: Dict[str, Any] = {
+                "voice": os.getenv("REALTIME_VOICE", "alloy"),
+                "temperature": float(os.getenv("REALTIME_TEMPERATURE", "0.8")),
+                "modalities": ["text", "audio"],
+            }
+            model_init_params = inspect.signature(
+                lk_openai.realtime.RealtimeModel.__init__
+            ).parameters
+            supports_var_kwargs = any(
+                param.kind == inspect.Parameter.VAR_KEYWORD
+                for param in model_init_params.values()
             )
-            self.realtime_session = AgentSession(
-                llm=realtime_model,
-                vad=silero.VAD.load(),
-            )
+            if "instructions" in model_init_params or supports_var_kwargs:
+                model_kwargs["instructions"] = instructions
+            realtime_model = lk_openai.realtime.RealtimeModel(**model_kwargs)
 
-            start_method = getattr(self.realtime_session, "start", None)
-            if not callable(start_method):
-                raise RuntimeError("AgentSession.start is unavailable")
+            session_start_params = inspect.signature(AgentSession.start).parameters
+            if "agent" in session_start_params:
+                agent_cls = getattr(lk_voice, "Agent", None)
+                if agent_cls is None:
+                    raise RuntimeError(
+                        "AgentSession.start requires Agent argument, but voice.Agent is unavailable"
+                    )
 
-            try:
-                await _maybe_await(start_method(self.ctx.room, participant=None))
-            except TypeError:
-                # SDK variant without participant parameter.
-                await _maybe_await(start_method(self.ctx.room))
+                self.realtime_session = AgentSession()
+                agent_kwargs: Dict[str, Any] = {"instructions": instructions}
+                agent_init_params = inspect.signature(agent_cls.__init__).parameters
+                if "llm" in agent_init_params:
+                    agent_kwargs["llm"] = realtime_model
+                if "vad" in agent_init_params:
+                    agent_kwargs["vad"] = silero.VAD.load()
+                runtime_agent = agent_cls(**agent_kwargs)
+
+                start_method = getattr(self.realtime_session, "start", None)
+                if not callable(start_method):
+                    raise RuntimeError("AgentSession.start is unavailable")
+                await _maybe_await(start_method(runtime_agent, room=self.ctx.room))
+            else:
+                self.realtime_session = AgentSession(
+                    llm=realtime_model,
+                    vad=silero.VAD.load(),
+                )
+
+                start_method = getattr(self.realtime_session, "start", None)
+                if not callable(start_method):
+                    raise RuntimeError("AgentSession.start is unavailable")
+
+                try:
+                    await _maybe_await(start_method(self.ctx.room, participant=None))
+                except TypeError:
+                    # SDK variant without participant parameter.
+                    await _maybe_await(start_method(self.ctx.room))
 
             LOGGER.info("Realtime session started")
             return True
