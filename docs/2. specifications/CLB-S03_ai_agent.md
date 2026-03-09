@@ -148,12 +148,13 @@ openai~=1.0                       # Chat Completions для саммари
 ### Поведение (двухрежимный pipeline)
 
 1. Запускается как отдельный процесс (`systemd` на VPS, `python -m agent dev` локально)
-2. Регистрируется в LiveKit как worker с agent name `"callsbot-ai"`
+2. Регистрируется в LiveKit как worker (default `agent_name="callsbot-ai"`; в production unit может быть `AGENT_NAME=` для auto-dispatch с `agentName: ""`)
 3. При создании комнаты — LiveKit автоматически dispatch'ит агента
 4. Агент проверяет наличие host_id через Rails API (`GET /api/rooms/:room_name/info`). Если нет хоста — отключается (анонимная комната из S01)
 5. Агент подключается, **подписывается на аудио всех участников**
 6. **Режим STT (по умолчанию):** Whisper STT транскрибирует аудио всех участников. Транскрипт накапливается в `SttBuffer`. Realtime session **не активна** — платим только за Whisper (~$0.006/мин)
-7. При получении data message `{"type": "set_ai_speaking", "enabled": true}` **от хоста** (проверка `test-token` + roomAdmin):
+   - Для финальных сегментов учитываются варианты event-type из разных SDK: `final`, `speech_final`, `recognition_final`, `final_transcript`, `SpeechEventType.FINAL_TRANSCRIPT`, enum-like `.name/.value`.
+7. При получении data message `{"type": "set_ai_speaking", "enabled": true}` **от хоста** (проверка `room_admin|roomAdmin`, fallback: `identity.startswith("host_")` для SDK-вариантов без permissions):
    a. Запускается OpenAI Realtime session
    b. Накопленный STT-транскрипт инжектится в instructions как контекст
    c. Агент начинает отвечать голосом
@@ -311,10 +312,14 @@ async def entrypoint(ctx: JobContext):
     # Слушаем data messages для toggle speaking (только от хоста)
     @ctx.room.on("data_received")
     async def on_data(data: bytes, participant, kind):
-        # Проверяем: отправитель — хост (roomAdmin)
+        # Проверяем: отправитель — хост
         if not participant:
             return
-        if not getattr(participant.permissions, "room_admin", False):
+        is_admin = bool(
+            getattr(getattr(participant, "permissions", None), "room_admin", False)
+            or getattr(getattr(participant, "permissions", None), "roomAdmin", False)
+        )
+        if not is_admin and not str(getattr(participant, "identity", "")).startswith("host_"):
             return
 
         try:
@@ -607,6 +612,8 @@ function AiVoiceToggle({ isHost, aiEnabled = true }) {
 
 > **Индикатор для гостей:** Все участники видят `ai_speaking_state` data message и знают, что AI активен. Но только хост видит кнопку управления.
 
+> **Production update (2026-03-08):** первый клик хоста в `connecting/reconnecting` не игнорируется. UI ставит pending, кладёт target-state в очередь и публикует `set_ai_speaking` автоматически после `ConnectionState.Connected` (connect-timeout 15s, затем pending reset).
+
 Добавляется в `CustomControlBar` рядом с Mic/Camera/Leave.
 
 ---
@@ -698,7 +705,7 @@ function AiVoiceToggle({ isHost, aiEnabled = true }) {
 | Agent → LiveKit | LIVEKIT_API_KEY + LIVEKIT_API_SECRET |
 | Agent → Rails API | X-Internal-Secret header |
 | Agent → OpenAI | OPENAI_API_KEY (Whisper STT + Realtime + Chat Completions) |
-| Client → Agent (data msg) | **Только хост (roomAdmin)** может управлять AI speaking. Агент проверяет `test-token` |
+| Client → Agent (data msg) | **Только хост** может управлять AI speaking. Агент проверяет `test-token|roomAdmin`; fallback: identity `host_*` |
 | Agent → anonymous rooms | Агент проверяет host через GET /api/rooms/:room_name/info. Без хоста — не подключается |
 
 ### ENV-переменные (Python agent)
@@ -766,14 +773,14 @@ INTERNAL_SECRET=...
 | Риск | Уровень | Митигация |
 |------|---------|-----------|
 | **Стоимость (двухрежимный)** | Средний | STT: ~$0.006/мин **на участника** (каждый аудио-трек отдельно). 5 участников × 30 мин = 150 мин → ~$0.90 STT. Realtime: ~$0.06/мин (только когда speaking ON). 30-мин звонок с 5 участниками и 5 мин speaking ≈ $1.20 + $0.10 саммари. 10 звонков/день ≈ $13/день ≈ $390/мес |
-| **PoC не пройден** | Высокий | Двухрежимный pipeline — теоретический. Ключевые вопросы для PoC: работает ли Whisper STT через livekit-agents на room audio, можно ли динамически создавать Realtime session. **Блокер: не начинать full implementation без PoC** |
+| **SDK drift после PoC** | Высокий | PoC пройден, но `livekit-agents` API меняется между релизами. Нужны pinned версии + compat-guards в runtime (RealtimeModel/AgentSession signatures, STT final-event variants, host-auth fallback). |
 | 60-секундный cleanup timeout | Средний | Shutdown callback имеет 60 сек. Саммари генерируется из текстового транскрипта (быстрее, чем из аудио). `max_tokens=1500` — укладывается в timeout |
 | livekit-agents API нестабилен | Средний | API активно развивается. Зафиксировать версию. PoC верифицирует конкретные методы |
 | Rails лежит при отправке саммари | Низкий | httpx retry (3 попытки). Unique constraint — дубликаты невозможны. Если все retry неудачны — саммари потеряно |
 | Агент в приватных звонках | Низкий | Агент слушает (STT), но молчит по умолчанию. Только хост может включить speaking. Для полной приватности — backlog: флаг «без агента» при создании комнаты |
 | OpenAI API недоступен при начале speaking | Низкий | start_realtime() в try/except. При ошибке — data message `ai_speaking_state: {enabled: false, error: "AI unavailable"}`. Хост видит ошибку в UI |
 | Агент crash mid-call → транскрипт потерян | Средний | SttBuffer в памяти, не персистится. При crash — саммари не будет. Для v2: периодический flush transcript в Redis/file |
-| Агент не запущен → UI кнопка зависает | Низкий | 5-секундный timeout на UI. Если подтверждение не получено — pending сбрасывается, warn в консоль |
+| Агент не запущен / ack не приходит | Низкий | UI pending timeout 5s; для клика до подключения — queue + connect-timeout 15s. После timeout pending сбрасывается, warn в консоль |
 
 ---
 
@@ -815,11 +822,11 @@ INTERNAL_SECRET=...
 - [x] **PoC пройден** (первая задача S03!) — двухрежимный pipeline работает
 - [x] Миграция call_summaries с unique index на room_id, полем transcript_text, модель с валидациями
 - [x] GET /api/rooms/:room_name/info — проверка наличия хоста и флага ai_enabled (internal API)
-- [ ] Агент НЕ подключается к анонимным комнатам (без host_id) и комнатам с ai_enabled=false
-- [ ] **STT Mode:** Whisper STT транскрибирует аудио всех участников в SttBuffer
-- [ ] Агент молчит по умолчанию (Realtime session не запущена)
+- [x] Агент НЕ подключается к анонимным комнатам (без host_id) и комнатам с ai_enabled=false
+- [x] **STT Mode:** Whisper STT транскрибирует аудио всех участников в SttBuffer
+- [x] Агент молчит по умолчанию (Realtime session не запущена)
 - [x] Data message `set_ai_speaking` **от хоста** → запуск/остановка Realtime session
-- [x] Агент проверяет `test-token` перед toggle
+- [x] Агент проверяет host-authority перед toggle: `test-token|roomAdmin`, fallback identity `host_*`
 - [x] **Realtime Mode:** при включении speaking — STT-транскрипт инжектится как контекст
 - [x] Агент отвечает голосом через OpenAI Realtime (когда speaking enabled)
 - [x] При выключении speaking — `conversation_history` (ответы агента) извлекается и добавляется в SttBuffer
@@ -838,7 +845,7 @@ INTERNAL_SECRET=...
 - [x] React: explicit enable/disable вместо toggle
 - [x] React: UI отражает состояние по подтверждению от агента
 - [ ] Agent запускается через `python -m agent dev` локально
-- [ ] Systemd unit файл для продакшена — вынесен в «Deploy на VPS»
+- [x] Systemd unit файл для продакшена — вынесен в `ops/systemd/`
 - [x] Использует `openai >= 1.0` API
 - [x] SttBuffer.get_transcript(max_chars=20000) для Realtime injection (полный — для саммари)
 

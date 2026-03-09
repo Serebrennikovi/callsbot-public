@@ -4,7 +4,7 @@
 **Статус:** Setup
 **Архитектура:** см. [CLB-architecture.md](CLB-architecture.md)
 **История:** см. [CLB-CHANGELOG.md](CLB-CHANGELOG.md)
-**Последнее обновление:** 2026-03-08 — CLB-T038 ✅ (Stories для базовых UI-компонентов Storybook)
+**Последнее обновление:** 2026-03-09 — CLB-T040 ✅ (Консолидация секции LiveKit в CallsBot в архитектуре)
 
 ---
 
@@ -69,6 +69,8 @@
 
 | Задача | Описание | Дата |
 |--------|----------|------|
+| CLB-T040 | Консолидация секции `LiveKit в CallsBot` в `CLB-architecture.md` (v4.3): роль LiveKit, lifecycle комнаты, token/role model, realtime events, AI-агент интеграция, operational notes. Консолидация дублей из модульных разделов. CR1: 0C+0H+3M+4L (все 20 утверждений фактически корректны). | 2026-03-09 |
+| CLB-T039 | Stories для LiveKit/network-компонентов (`AiVoiceToggle`, `CustomControlBar`, `VideoRoom`, `RoomApp`, `ErrorBoundary`) с изолированными mock-сценариями (connected/reconnecting/disconnected/error, host/guest). Unified `withMockedFetch` decorator. 2 code review passes (CR1: 2H+4M+4L → CR2: 0H+4M+5L). | 2026-03-08 |
 | CLB-T038 | Stories для базовых UI-компонентов Storybook: `GuestJoinForm`, `ErrorDisplay`, `LeaveActionDialog` (happy-path + edge/error состояния), сборка `build-storybook` в Docker, runtime-код без изменений. | 2026-03-08 |
 | CLB-T037 | Storybook инфраструктура: Storybook 8.6 + `@storybook/react-vite` + Tailwind 4 (`@tailwindcss/vite`) + Docker сервис (порт 6006) + mock-layer LiveKit (`useSyncExternalStore`, scenarios toolbar, reactive track state, error propagation). 4 code review passes (9→10→9→9 issues, финал: 0 CRITICAL/HIGH). | 2026-03-08 |
 | CLB-T036 | Единая кнопка Leave + host-диалог: убрана отдельная "End for Everyone", добавлен `LeaveActionDialog` (Cancel/Leave only me/End for everyone), focus trap, AbortController timeout, loading states, room event reset. 2 code review passes (6→2 issues). | 2026-03-08 |
@@ -116,10 +118,10 @@
 
 | Задача | Описание | Размер | Зависит от | Статус |
 |--------|----------|--------|------------|--------|
-| ~~[CLB-T037](3.%20tasks/S05/Done/CLB-T037_s05_storybook_infrastructure_setup_done.md)~~ | ~~Storybook инфраструктура (Storybook 8 + react-vite builder + Tailwind4 + Docker run mode + `.storybook/mocks`)~~ | L | — | ✅ 2026-03-08 |
+| ~~[CLB-T037](3.%20tasks/Done/S05/CLB-T037_s05_storybook_infrastructure_setup_done.md)~~ | ~~Storybook инфраструктура (Storybook 8 + react-vite builder + Tailwind4 + Docker run mode + `.storybook/mocks`)~~ | L | — | ✅ 2026-03-08 |
 | ~~[CLB-T038](3.%20tasks/Done/S05/CLB-T038_s05_storybook_base_components_stories_done.md)~~ | ~~Stories для базовых UI-компонентов без LiveKit context (`GuestJoinForm`, `ErrorDisplay`, `LeaveActionDialog`)~~ | M | T037 | ✅ 2026-03-08 |
-| [CLB-T039](3.%20tasks/S05/CLB-T039_s05_storybook_room_flows_and_livekit_mocks.md) | Stories для LiveKit/network-компонентов (`AiVoiceToggle`, `CustomControlBar`, `VideoRoom`, `RoomApp`, `ErrorBoundary`) | L | T037 | `draft` |
-| [CLB-T040](3.%20tasks/S05/CLB-T040_s05_livekit_architecture_section_expansion.md) | Консолидация секции `LiveKit в CallsBot` в архитектуре и синхронизация ссылок | S | — | `draft` |
+| ~~[CLB-T039](3.%20tasks/Done/S05/CLB-T039_s05_storybook_room_flows_and_livekit_mocks_done.md)~~ | ~~Stories для LiveKit/network-компонентов (`AiVoiceToggle`, `CustomControlBar`, `VideoRoom`, `RoomApp`, `ErrorBoundary`)~~ | L | T037 | ✅ 2026-03-08 |
+| ~~[CLB-T040](3.%20tasks/Done/S05/CLB-T040_s05_livekit_architecture_section_expansion_done.md)~~ | ~~Консолидация секции `LiveKit в CallsBot` в архитектуре и синхронизация ссылок~~ | S | — | ✅ 2026-03-09 |
 
 ### UX Fix: Unified Leave Button (P0)
 
@@ -283,4 +285,4 @@ docker compose run --rm -e RAILS_ENV=test app bin/rails test
 
 ---
 
-_Последнее обновление: 2026-03-08 (CLB-T037 accepted — Storybook инфраструктура done)_
+_Последнее обновление: 2026-03-08 (CLB-T039 accepted — Stories для LiveKit/network-компонентов done)_

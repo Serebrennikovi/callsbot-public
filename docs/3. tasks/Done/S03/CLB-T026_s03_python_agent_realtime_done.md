@@ -25,25 +25,30 @@
 
 ## Acceptance Criteria
 
-- [ ] Обработка data message `{"type": "set_ai_speaking", "enabled": true/false}`
-- [ ] Проверка отправителя: `test-token` — только хост
-- [ ] `enabled: true` + нет active session → создать AgentSession (Realtime)
-- [ ] При создании Realtime session — инжект STT-транскрипта (max 20k chars) в instructions
-- [ ] System prompt агента соответствует спеке (секция "System prompt агента")
-- [ ] `enabled: false` + есть active session → graceful close Realtime session
-- [ ] При закрытии Realtime session — `conversation_history` (ответы агента) извлекается и добавляется в `SttBuffer` (чтобы ответы агента попали в саммари)
-- [ ] После close — STT продолжает работать (возврат в STT-only mode)
-- [ ] Подтверждение состояния: data message `{"type": "ai_speaking_state", "enabled": true/false}` всем участникам
-- [ ] Error handling: если Realtime session не создалась — data message `{"type": "ai_speaking_state", "enabled": false, "error": "AI unavailable, please try again later"}`
-- [ ] Игнорирование невалидных data messages (не JSON, неизвестный type)
-- [ ] Игнорирование data messages от не-хостов
-- [ ] Тесты: enable от хоста → Realtime starts, disable → Realtime stops, enable от гостя → ignored, invalid JSON → ignored, Realtime error → error message sent
+- [x] Обработка data message `{"type": "set_ai_speaking", "enabled": true/false}`
+- [x] Проверка отправителя: host-only (`test-token|roomAdmin`, fallback identity `host_*` для SDK-вариантов без permissions)
+- [x] `enabled: true` + нет active session → создать AgentSession (Realtime)
+- [x] При создании Realtime session — инжект STT-транскрипта (max 20k chars) в instructions
+- [x] System prompt агента соответствует спеке (секция "System prompt агента")
+- [x] `enabled: false` + есть active session → graceful close Realtime session
+- [x] При закрытии Realtime session — `conversation_history` (ответы агента) извлекается и добавляется в `SttBuffer` (чтобы ответы агента попали в саммари)
+- [x] После close — STT продолжает работать (возврат в STT-only mode)
+- [x] Подтверждение состояния: data message `{"type": "ai_speaking_state", "enabled": true/false}` всем участникам
+- [x] Error handling: если Realtime session не создалась — data message `{"type": "ai_speaking_state", "enabled": false, "error": "AI unavailable, please try again later"}`
+- [x] Игнорирование невалидных data messages (не JSON, неизвестный type)
+- [x] Игнорирование data messages от не-хостов
+- [x] Тесты: enable от хоста → Realtime starts, disable → Realtime stops, enable от гостя → ignored, invalid JSON → ignored, Realtime error → error message sent
 
 ---
 
 ## Заметки
 
 API для создания/уничтожения AgentSession определяется результатом PoC (T020). Explicit enable/disable (не toggle) предотвращает race condition при одновременных нажатиях.
+
+### Post-production addendum (2026-03-08)
+
+- Добавлена совместимость STT final-event parsing с текущим SDK: поддержка `SpeechEventType.FINAL_TRANSCRIPT`, `final_transcript`, enum-like `.name/.value`.
+- Добавлен INFO-лог при приёме toggle-команды: `Received set_ai_speaking enabled=... from participant=...`.
 
 ---
 

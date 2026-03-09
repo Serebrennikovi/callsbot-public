@@ -2,7 +2,7 @@
 
 > Standalone видеозвонки с AI-агентом и Telegram-ботом.
 > **Статус:** active
-> **Последнее обновление:** 2026-03-08 (v4.1 — добавлен production runtime/monitoring для callsbot-ai)
+> **Последнее обновление:** 2026-03-09 (v4.3 — консолидирована секция LiveKit в CallsBot)
 
 ---
 
@@ -56,6 +56,83 @@
 
 ---
 
+## LiveKit в CallsBot
+
+Секция описывает только текущее поведение runtime в коде (`app/`, `agent/`) без roadmap-допущений.
+
+### Роль LiveKit и границы ответственности
+
+- LiveKit отвечает за RTC-сессию (медиа, участники, data messages), но не за бизнес-статус звонка.
+- Rails отвечает за бизнес-состояние комнаты (`rooms.status`, `host_secret`, `ai_enabled`) и выдачу JWT.
+- Frontend (React-остров) управляет клиентским UX поверх событий LiveKit (`connected/reconnecting/disconnected`).
+- Python AI Agent подключается в LiveKit как worker и общается с Rails по internal HTTP (`X-Internal-Secret`).
+
+### Lifecycle комнаты
+
+1. Создание:
+   - Web-flow (`RoomsController#create`): сначала `LivekitService.create_room`, затем запись `rooms`.
+   - Telegram `/call` (`TelegramCommandHandler#handle_call`): аналогично, сначала `create_room`, затем `rooms`.
+   - Telegram `/schedule` (`do_schedule_confirm`): создаются только `rooms + scheduled_calls`; комната в LiveKit появится позже.
+2. Первый join:
+   - `POST /api/rooms/:room_name/token` (в транзакции с `Room.lock`) проверяет `rooms.status=active`, затем вызывает idempotent `LivekitService.create_room`.
+   - Это даёт lazy-create для scheduled flow и защиту от гонки с `DELETE /api/rooms/:room_name`.
+3. Завершение:
+   - `Leave room` отключает только локального участника (`room.disconnect()`).
+   - `End for everyone` вызывает `DELETE /api/rooms/:room_name` с `host_secret`; backend делает atomic `room.end!` и best-effort `LivekitService.delete_room`.
+4. Фоновая синхронизация:
+   - `RoomCleanupJob` (каждые 5 минут) сверяет активные DB-комнаты с `LivekitService.list_rooms`.
+   - Комнаты, отсутствующие в LiveKit, помечаются `ended`; комнаты с future `scheduled_calls` исключаются из cleanup.
+
+### Token и role model
+
+- JWT генерируется в `LivekitService.generate_token` с `roomJoin/canPublish/canSubscribe/canPublishData=true`.
+- `roomAdmin=true` выдаётся только при валидном `host_secret`; иначе участник получает guest-права.
+- Identity префиксы: `host_*` и `guest_*` (используются и как fallback для host-авторизации в agent runtime).
+- Internal endpoint `GET /api/rooms/:room_name/info` возвращает `has_host` (`host_id || host_secret`) и `ai_enabled`.
+
+### Realtime-события и UX-поведение
+
+- `VideoRoom` прокидывает callbacks `onReconnecting`, `onConnected`, `onDisconnected` из `LiveKitRoom` в `RoomApp`.
+- `RoomApp` держит state machine `idle → joining → connected/reconnecting → ended|error`.
+- `CustomControlBar` сбрасывает leave-flow при `RoomEvent.Reconnecting`/`RoomEvent.Disconnected`.
+- `AiVoiceToggle` отправляет reliable data message `{type: "set_ai_speaking", enabled: boolean}`.
+- Если комната ещё не `Connected`, toggle-операция ставится в очередь (таймаут подключения 15s); после отправки ждётся ack `ai_speaking_state` (таймаут 5s).
+
+### Интеграция с AI-агентом
+
+- Перед `ctx.connect()` агент вызывает `check_room_info`; комнаты без host или с `ai_enabled=false` пропускаются.
+- Базовый режим: STT-only (`AutoSubscribe.AUDIO_ONLY`, Whisper STT, накопление транскрипта в `SttBuffer`).
+- Realtime режим включается/выключается только сообщением хоста `set_ai_speaking`.
+- Host-проверка в `agent/agent.py`: `permissions.room_admin|roomAdmin`, fallback по identity `host_*` для SDK-совместимости.
+- Агент публикует состояние `ai_speaking_state` в комнату; при ошибках отдаёт `enabled:false` + `error`.
+- На shutdown: stop realtime (если активен) → summary generation (`generate_summary`) → `POST /api/summaries` (retry 1/2/4s на transient errors). Если summary недоступен, отправляется transcript-only payload.
+- Rails `Api::SummariesController` выполняет idempotent upsert по unique `room_id` и enqueue `DeliverSummaryJob` только на первом создании записи.
+
+### Operational notes
+
+- Критичные env для LiveKit-контура: `LIVEKIT_URL`, `LIVEKIT_WS_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `INTERNAL_SECRET`, `RAILS_API_URL`.
+- Production AI worker идёт вне `docker-compose` через `callsbot-ai.service`; watchdog: `callsbot-ai-monitor.timer`.
+- `/health` включает проверку LiveKit через `LivekitService.list_rooms` (с сервисными timeout).
+- Типовые деградации:
+  - LiveKit недоступен: token/create/delete операции возвращают service errors, room может завершиться только на DB-стороне.
+  - Невалидный `host_secret`: `DELETE /api/rooms/:room_name` возвращает `401 Unauthorized`.
+  - Отсутствует `INTERNAL_SECRET`: AI worker не стартует и не сможет пройти internal auth.
+
+### Консолидация дублирующих фрагментов
+
+- Удалено как дубль:
+  - Детализированный разбор LiveKit lifecycle/token/destroy из bullet `Api::RoomsController` в разделе `Ключевые модули`.
+  - Развёрнутый runtime-разбор STT/Realtime/data-messages из раздела `Python AI Agent`.
+- Заменено ссылкой на эту секцию:
+  - `Api::RoomsController` и `Python AI Agent` теперь дают краткое описание и отправляют к `LiveKit в CallsBot`.
+  - `CustomControlBar` в модульном списке оставлен как инвентарь компонента, а поведенческие детали перенесены сюда.
+- Оставлено без изменений (с обоснованием):
+  - `LivekitService` и `RoomCleanupJob` остаются в `Ключевые модули` как инженерная карта кода (что где находится), без повторного deep-dive.
+
+Связанные спецификации и справочник: [CLB-S01](2.%20specifications/CLB-S01_video_room_by_link.md), [CLB-S02](2.%20specifications/CLB-S02_telegram_bot.md), [CLB-S03](2.%20specifications/CLB-S03_ai_agent.md), [sdk_reference.md](5.%20unsorted/sdk_reference.md).
+
+---
+
 ## Production Server (Max)
 
 | Параметр | Значение |
@@ -92,6 +169,8 @@ cd /app/callsbot && bash scripts/deploy.sh
 - `INTERNAL_SECRET` обязателен: без него agent не может пройти `X-Internal-Secret` auth к `GET /api/rooms/:room_name/info` и `POST /api/summaries`
 - Internal HTTP вызовы агента к Rails идут с `X-Forwarded-Proto: https`, чтобы избежать `301` от `force_ssl` при `RAILS_API_URL=http://127.0.0.1:3000`
 - Реализация realtime mode в `agent/agent.py` поддерживает разные SDK-подписи `RealtimeModel`/`AgentSession.start` (совместимость с API drift в `livekit-agents` 1.x)
+- Host authorization в `data_received` учитывает API drift SDK: сначала `test-token|roomAdmin`, затем fallback по identity `host_*`
+- STT final-event parser учитывает несколько форматов (`final_transcript`, `SpeechEventType.FINAL_TRANSCRIPT`, enum-like `.name/.value`) для совместимости с версиями SDK
 - Автомониторинг: `callsbot-ai-monitor.timer` (каждую минуту проверяет `callsbot-ai.service` и перезапускает при `inactive`)
 - Подробный разбор production-инцидента AI toggle (2026-03-08): `docs/5. unsorted/CLB-AI-toggle-production-incident-2026-03-08.md`
 
@@ -225,7 +304,7 @@ call_summaries (CLB-S03)
 - `RoomsController` — new, create, show (join page). Turbo visit control disabled на rooms#show. LIVEKIT_WS_URL validation
 - `HealthController` — GET /health (PostgreSQL + Redis + LiveKit connectivity, singleflight pattern с mutex, 60s TTL cache, timeouts: PG 5s, Redis 3s, LiveKit 5s)
 - `TelegramWebhooksController` — обработка TG команд и callback_query (с idempotency по update_id)
-- `Api::RoomsController` — генерация JWT токенов (lazy LiveKit room creation, host_secret → roomAdmin, database lock для race condition), DELETE destroy (atomic update WHERE status='active'), GET info (internal, для агента). `protect_from_forgery with: :null_session`. Для DELETE: `host_secret` обязателен для room с `host_id`; legacy S01 room (без host_id) завершается идемпотентно без auth
+- `Api::RoomsController` — token/destroy/info endpoint'ы для room runtime (`protect_from_forgery with: :null_session`). Детали lifecycle, host auth и room roles — в секции `LiveKit в CallsBot`
 - `Api::SummariesController` — приём саммари от AI агента (idempotent, unique constraint)
 
 **Сервисы:**
@@ -243,23 +322,20 @@ call_summaries (CLB-S03)
 ### 2. Frontend
 
 **React-остров (только rooms#show):**
-- `RoomApp.jsx` — root, state machine (idle → joining → connected → error → ended), fetch timeout 30s, atomic state updates, reconnecting state, SameSite=Strict CSRF protection
+- `RoomApp.jsx` — root, state machine (idle → joining → connected/reconnecting → error/ended), fetch timeout 30s, atomic state updates
 - `GuestJoinForm.jsx` — ввод имени (1-30 символов, Latin + Cyrillic, trimmed validation)
-- `VideoRoom.jsx` — `<LiveKitRoom>` + `<GridLayout>` + `<RoomAudioRenderer>`, connection timeout 10s, participant.sid keys, loading state
-- `CustomControlBar.jsx` — mic, camera, leave (disconnect timeout 5s), AI voice toggle (S03)
+- `VideoRoom.jsx` — `<LiveKitRoom>` + `<GridLayout>` + `<RoomAudioRenderer>`, loading/error state, participant.sid keys
+- `CustomControlBar.jsx` — mic/camera/screenshare + leave flow + `AiVoiceToggle` (поведенческие детали см. `LiveKit в CallsBot`)
 - `ErrorBoundary.jsx` — React Error Boundary для graceful error handling
 
 **Остальные страницы:** Rails views + Hotwire (Turbo + Stimulus)
 
 ### 3. Python AI Agent (двухрежимный pipeline)
 
-- Auto-register mode — подключается только к комнатам с host_id (не к анонимным)
-- **STT Mode (по умолчанию):** Whisper STT (~$0.006/мин) транскрибирует аудио всех участников. Realtime session НЕ активна
-- **Realtime Mode (по запросу хоста):** OpenAI Realtime API для голосовых ответов. STT-транскрипт инжектится как контекст при включении
-- Speaking toggle — **только хост** (roomAdmin) через data messages (explicit enable/disable, не toggle)
-- Генерирует summary из STT-транскрипта через GPT-4o (Chat Completions) при завершении
-- POST summary в Rails API с retry (httpx, 3 попытки, unique constraint предотвращает дубликаты)
-- PoC (CLB-T020) завершён, pipeline реализован в production-коде
+- Worker подключается к room job только после `check_room_info` (нужен host + `ai_enabled=true`)
+- Режимы: STT-only по умолчанию, Realtime включается data message `set_ai_speaking` от хоста
+- На shutdown публикуется summary/transcript в Rails (`POST /api/summaries`) с retry
+- Детали event-потока, host auth fallback и operational guardrails — в секции `LiveKit в CallsBot`
 
 ### 4. Telegram Bot
 
@@ -363,4 +439,5 @@ OPENAI_API_KEY=...
 | [CLB-S02](2.%20specifications/CLB-S02_telegram_bot.md) | Telegram-бот |
 | [CLB-S03](2.%20specifications/CLB-S03_ai_agent.md) | AI-агент в звонке |
 | [CLB-S04](2.%20specifications/CLB-S04_production_deployment.md) | Production Deployment на VPS |
+| [CLB-S05](2.%20specifications/CLB-S05_storybook_and_livekit_architecture.md) | Storybook + LiveKit architecture |
 | [sdk_reference.md](5.%20unsorted/sdk_reference.md) | Справочник по SDK |

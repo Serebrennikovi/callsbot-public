@@ -26,19 +26,19 @@
 
 ## Acceptance Criteria
 
-- [ ] Компонент `AiVoiceToggle` принимает prop `isHost`
-- [ ] **Хост видит:** кнопку toggle (AI Off / AI On / pending "...")
-- [ ] **Гости видят:** только индикатор "AI Active" (когда AI включён), без кнопки
-- [ ] При нажатии → data message `{"type": "set_ai_speaking", "enabled": true/false}` (explicit, не toggle)
-- [ ] Слушает data message `{"type": "ai_speaking_state", "enabled": true/false}` от агента
-- [ ] При получении подтверждения → обновляет UI state
-- [ ] Error handling: если `ai_speaking_state` содержит `error` → логировать в console
-- [ ] Pending state: кнопка disabled пока ждём подтверждения от агента
-- [ ] 5-секундный timeout: если подтверждение не получено → сброс pending, warn в console
-- [ ] Если `aiEnabled` prop = false (приватный звонок без AI) → кнопка НЕ рендерится (ни для хоста, ни для гостей)
-- [ ] `aiEnabled` prop flow: `POST /api/token` response `ai_enabled: true/false` → RoomApp state → VideoRoom → CustomControlBar → AiVoiceToggle
-- [ ] `AiVoiceToggle` встроен в `CustomControlBar` рядом с Mic/Camera/Leave
-- [ ] Использует `useRoomContext()` для доступа к room и `DataPacket_Kind.RELIABLE`
+- [x] Компонент `AiVoiceToggle` принимает prop `isHost`
+- [x] **Хост видит:** кнопку toggle (AI Off / AI On / pending "...")
+- [x] **Гости видят:** только индикатор "AI Active" (когда AI включён), без кнопки
+- [x] При нажатии → data message `{"type": "set_ai_speaking", "enabled": true/false}` (explicit, не toggle)
+- [x] Слушает data message `{"type": "ai_speaking_state", "enabled": true/false}` от агента
+- [x] При получении подтверждения → обновляет UI state
+- [x] Error handling: если `ai_speaking_state` содержит `error` → логировать в console
+- [x] Pending state: кнопка disabled пока ждём подтверждения от агента
+- [x] 5-секундный timeout: если подтверждение не получено → сброс pending, warn в console
+- [x] Если `aiEnabled` prop = false (приватный звонок без AI) → кнопка НЕ рендерится (ни для хоста, ни для гостей)
+- [x] `aiEnabled` prop flow: `POST /api/token` response `ai_enabled: true/false` → RoomApp state → VideoRoom → CustomControlBar → AiVoiceToggle
+- [x] `AiVoiceToggle` встроен в `CustomControlBar` рядом с Mic/Camera/Leave
+- [x] Использует `useRoomContext()` для доступа к room и `DataPacket_Kind.RELIABLE`
 
 ---
 
@@ -47,6 +47,12 @@
 `isHost` prop flow: URL `?hs=` → POST /api/token → response `is_host: true` → RoomApp state → VideoRoom → CustomControlBar → AiVoiceToggle. Подробности в CLB-S02 спеке.
 
 **ai_enabled:** POST /api/token response должен возвращать `ai_enabled` (из `room.ai_enabled`). Если `ai_enabled: false` — кнопка не рендерится, хост не видит зависающий UI при отсутствии агента.
+
+### Post-production addendum (2026-03-08)
+
+- Убрана стартовая блокировка кнопки AI до `Connected`.
+- Добавлена очередь для раннего клика хоста: если нажато в `connecting/reconnecting`, команда `set_ai_speaking` отправляется автоматически после установления соединения.
+- Добавлен connect-timeout 15s для queued-состояния, чтобы pending не зависал бесконечно.
 
 ---
 
