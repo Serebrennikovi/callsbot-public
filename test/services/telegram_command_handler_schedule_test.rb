@@ -141,7 +141,7 @@ class TelegramCommandHandlerScheduleTest < ActiveSupport::TestCase
   end
 
   test "/schedule confirmation message contains formatted time in MSK" do
-    at = Time.utc(2026, 3, 6, 7, 30, 0) # 07:30 UTC = 10:30 MSK
+    at = Time.now.utc.tomorrow.change(hour: 7, min: 30) # 07:30 UTC = 10:30 MSK
     no_schedule do
       REDIS.stub(:setex, ->(*) { "OK" }) do
         ParseScheduleService.stub(:new, stub_parser_ok(scheduled_at: at.iso8601)) do
