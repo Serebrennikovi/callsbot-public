@@ -14,6 +14,7 @@ vendor/bundle
 /app/assets/builds/*
 !app/assets/builds/.keep
 storybook-static/
+/public/storybook
 yarn-error.log
 
 # Sourcemaps - prevent accidental exposure in production

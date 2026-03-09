@@ -188,6 +188,18 @@ async function runAttempt(outputPath, attempt, totalAttempts) {
       throw new Error("Detected undefined-property crash text in rendered page");
     }
 
+    // Storybook static build check
+    await page.goto(`${BASE_URL}/storybook/index.html`, {
+      waitUntil: "domcontentloaded",
+      timeout: NAV_TIMEOUT_MS,
+    });
+    await shot("04_storybook_index");
+
+    const sbTitle = await page.title();
+    if (!sbTitle || sbTitle.includes("404") || sbTitle.includes("Not Found")) {
+      throw new Error(`Storybook not accessible: page title="${sbTitle}"`);
+    }
+
     const badConsoleErrors = consoleErrors.filter((line) => !isIgnoredConsoleError(line));
     if (
       runtimeErrors.length > 0 ||

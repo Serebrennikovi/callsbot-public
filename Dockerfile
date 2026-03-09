@@ -60,6 +60,8 @@ RUN bundle exec bootsnap precompile app/ lib/
 # Precompiling assets for production without requiring secret RAILS_MASTER_KEY
 RUN SECRET_KEY_BASE_DUMMY=1 RAILS_ENV=production ./bin/rails assets:precompile
 
+# Build Storybook static site (served at /storybook in production)
+RUN npm run build-storybook -- -o public/storybook --quiet
 
 RUN rm -rf node_modules
 

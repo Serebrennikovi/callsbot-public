@@ -1,3 +1,4 @@
+import React from 'react';
 import { expect, userEvent, within } from '@storybook/test';
 import { RoomEvent } from 'livekit-client';
 import RoomApp from './RoomApp';

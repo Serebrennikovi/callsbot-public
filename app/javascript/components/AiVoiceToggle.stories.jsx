@@ -1,3 +1,4 @@
+import React from 'react';
 import { expect, userEvent, within } from '@storybook/test';
 import AiVoiceToggle from './AiVoiceToggle';
 import {
@@ -50,7 +51,7 @@ export const HostEnabled = {
 
     __emitLiveKitDataMessage({ type: 'ai_speaking_state', enabled: true });
 
-    await expect(canvas.getByRole('button', { name: /ai on/i })).toBeInTheDocument();
+    await expect(await canvas.findByRole('button', { name: /ai on/i })).toBeInTheDocument();
   },
 };
 
@@ -116,7 +117,7 @@ export const GuestIndicatorActive = {
 
     __emitLiveKitDataMessage({ type: 'ai_speaking_state', enabled: true });
 
-    await expect(canvas.getByText(/ai active/i)).toBeInTheDocument();
+    await expect(await canvas.findByText(/ai active/i)).toBeInTheDocument();
   },
 };
 

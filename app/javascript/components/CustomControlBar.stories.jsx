@@ -1,3 +1,4 @@
+import React from 'react';
 import { expect, userEvent, within } from '@storybook/test';
 import CustomControlBar from './CustomControlBar';
 import { withStaticMockedFetch } from '../../../.storybook/decorators/withMockedFetch.jsx';

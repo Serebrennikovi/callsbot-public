@@ -1,3 +1,4 @@
+import React from 'react';
 import { expect, fn, within } from '@storybook/test';
 import VideoRoom from './VideoRoom';
 

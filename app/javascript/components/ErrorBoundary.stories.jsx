@@ -1,3 +1,4 @@
+import React from 'react';
 import { expect, within } from '@storybook/test';
 import ErrorBoundary from './ErrorBoundary';
 import { withStaticMockedFetch } from '../../../.storybook/decorators/withMockedFetch.jsx';

@@ -157,7 +157,7 @@ ssh -i ~/.ssh/max_server root@65.108.154.202
 ```bash
 # На сервере:
 cd /app/callsbot && bash scripts/deploy.sh
-# git pull → build → restart → migrations → health check
+# git pull → build (+ Storybook static) → restart → migrations → health check → Storybook check
 ```
 
 ### AI Agent Runtime (production)
@@ -205,6 +205,7 @@ docker-compose.yml
 ├── postgres     (postgres:15-alpine)
 ├── redis        (redis:7-alpine)
 ├── sidekiq      (Dockerfile.dev, command: bundle exec sidekiq)
+├── storybook    (Dockerfile.dev, command: npm run storybook, порт 6006)
 └── agent-test   (agent/Dockerfile.test: Python 3.11, profile: test)
 ```
 
@@ -220,9 +221,23 @@ docker compose logs sidekiq          # логи sidekiq
 Файлы:
 - `docker-compose.yml` — dev-среда
 - `Dockerfile.dev` — dev-контейнер
-- `Dockerfile` — production image
+- `Dockerfile` — production image (включает `build-storybook → public/storybook/`)
 - `docker-compose.prod.yml` — production compose
-- `scripts/deploy.sh` — deploy automation (build/up/migrate/rollback)
+- `scripts/deploy.sh` — deploy automation (build/up/migrate/rollback + Storybook verify)
+
+### Storybook (каталог UI-компонентов)
+
+- **Dev:** `docker compose up storybook` → `http://localhost:6006`
+- **Prod:** статическая сборка встроена в Docker image → `https://clbcalls.ngrok.app/storybook/`
+- **Сборка:** `npm run build-storybook -- -o public/storybook` (запускается в `Dockerfile` при `docker build`)
+- **Раздача:** Rails `public_file_server` отдаёт файлы из `public/storybook/` как статику
+- **Проверки:**
+  - `deploy.sh` — HTTP check `GET /storybook/index.html` (200 ожидается)
+  - `playwright-smoke.js` — навигация на `/storybook/index.html` + скриншот
+  - `playwright-storybook.js` — полный прогон всех stories (38 штук) с рендер-проверкой
+- **Mock-слой:** `.storybook/mocks/` подменяет `@livekit/components-react` и `livekit-client` для изоляции от LiveKit сервера
+- **Stories:** `app/javascript/components/*.stories.jsx` + `.storybook/stories/`
+- Конфиг: `.storybook/main.js` (Vite + Tailwind 4 + LiveKit alias mocking)
 
 ---
 
