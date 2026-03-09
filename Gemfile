@@ -34,7 +34,7 @@ gem "rack-attack", "~> 6.7"
 gem "telegram-bot-ruby", "~> 2.5", require: "telegram/bot"
 
 # OpenAI API client (for NLP schedule parsing)
-gem "ruby-openai", "~> 7.0"
+gem "ruby-openai", "~> 8.3"
 
 # Background jobs
 gem "sidekiq"
