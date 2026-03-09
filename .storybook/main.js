@@ -1,5 +1,4 @@
 const path = require('path');
-const tailwindcss = require('@tailwindcss/vite').default;
 
 module.exports = {
   stories: [
@@ -39,6 +38,8 @@ module.exports = {
           '@livekit/components-react': path.resolve(__dirname, './mocks/livekit-components-react.jsx'),
           'livekit-client': path.resolve(__dirname, './mocks/livekit-client.js'),
         };
+
+    const { default: tailwindcss } = await import('@tailwindcss/vite');
 
     return {
       ...config,
