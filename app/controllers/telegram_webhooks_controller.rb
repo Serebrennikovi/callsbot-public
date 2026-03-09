@@ -1,8 +1,6 @@
 # frozen_string_literal: true
 
 class TelegramWebhooksController < ApplicationController
-  # Allow all clients (Telegram servers are not browsers)
-  allow_browser versions: :all
   # No CSRF for webhook endpoint — authenticated via secret token header
   protect_from_forgery with: :null_session
 
