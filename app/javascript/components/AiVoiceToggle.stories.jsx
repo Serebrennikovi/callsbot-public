@@ -1,4 +1,3 @@
-import React from 'react';
 import { expect, userEvent, within } from '@storybook/test';
 import AiVoiceToggle from './AiVoiceToggle';
 import {
@@ -34,12 +33,18 @@ const meta = {
 
 export default meta;
 
-export const HostDisabled = {
+export const HostAiOff = {
   name: 'Host: AI Off',
+  globals: {
+    livekitScenario: 'connectedHost',
+  },
 };
 
 export const HostEnabled = {
   name: 'Host: AI On',
+  globals: {
+    livekitScenario: 'connectedHost',
+  },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
 
@@ -51,6 +56,9 @@ export const HostEnabled = {
 
 export const HostPending = {
   name: 'Host: Pending Ack',
+  globals: {
+    livekitScenario: 'connectedHost',
+  },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const toggleButton = canvas.getByRole('button', { name: /ai off/i });
@@ -123,6 +131,23 @@ export const GuestIndicatorHidden = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
 
+    await expect(canvas.queryByText(/ai active/i)).not.toBeInTheDocument();
+  },
+};
+
+export const AiDisabledRoom = {
+  name: 'AI Disabled Room',
+  args: {
+    aiEnabled: false,
+    isHost: true,
+  },
+  globals: {
+    livekitScenario: 'connectedHost',
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+
+    await expect(canvas.queryByRole('button', { name: /ai/i })).not.toBeInTheDocument();
     await expect(canvas.queryByText(/ai active/i)).not.toBeInTheDocument();
   },
 };

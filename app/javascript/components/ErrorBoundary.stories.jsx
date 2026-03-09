@@ -1,6 +1,6 @@
-import React from 'react';
 import { expect, within } from '@storybook/test';
 import ErrorBoundary from './ErrorBoundary';
+import { withStaticMockedFetch } from '../../../.storybook/decorators/withMockedFetch.jsx';
 
 function HealthyChild() {
   return (
@@ -17,6 +17,14 @@ function CrashingChild() {
 const meta = {
   title: 'Room UI/LiveKit/ErrorBoundary',
   component: ErrorBoundary,
+  decorators: [
+    withStaticMockedFetch(async () => ({
+      ok: true,
+      status: 204,
+      json: async () => ({}),
+      text: async () => '',
+    })),
+  ],
   parameters: {
     layout: 'fullscreen',
   },
@@ -31,10 +39,16 @@ export default meta;
 
 export const HealthyTree = {
   name: 'Healthy Child Tree',
+  globals: {
+    livekitScenario: 'connectedHost',
+  },
 };
 
 export const RuntimeFallback = {
   name: 'Runtime Error Fallback',
+  globals: {
+    livekitScenario: 'connectedHost',
+  },
   render: (args) => (
     <ErrorBoundary {...args}>
       <CrashingChild />

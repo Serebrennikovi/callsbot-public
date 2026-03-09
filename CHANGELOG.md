@@ -40,6 +40,7 @@
 
 ### Исправлено
 
+- 2026-03-08 - AI toggle startup UX fix: `AiVoiceToggle` больше не блокируется на старте до `Connected`; клик в `connecting`/`reconnecting` кладётся в очередь и публикуется после подключения (таймаут ожидания подключения 15s), чтобы первый клик не терялся.
 - **CLB-T010 review fixes (AutoDev pass 2):**
   - CRITICAL: Mock `list_rooms` теперь возвращает SDK-compatible структуру `OpenStruct.new(rooms: [])` вместо plain Array
   - CRITICAL: Предотвращена data loss в RoomCleanupJob (корректная mock структура)

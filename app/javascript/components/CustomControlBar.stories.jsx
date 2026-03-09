@@ -1,6 +1,6 @@
-import React from 'react';
 import { expect, userEvent, within } from '@storybook/test';
 import CustomControlBar from './CustomControlBar';
+import { withStaticMockedFetch } from '../../../.storybook/decorators/withMockedFetch.jsx';
 
 function RoomShell({ children }) {
   return (
@@ -11,25 +11,6 @@ function RoomShell({ children }) {
       {children}
     </div>
   );
-}
-
-function withMockedFetch(handler) {
-  return (Story) => {
-    React.useEffect(() => {
-      if (typeof handler !== 'function') {
-        return undefined;
-      }
-
-      const originalFetch = globalThis.fetch;
-      globalThis.fetch = (...args) => handler(...args);
-
-      return () => {
-        globalThis.fetch = originalFetch;
-      };
-    }, [handler]);
-
-    return <Story />;
-  };
 }
 
 const meta = {
@@ -71,6 +52,29 @@ export const HostConnected = {
   },
 };
 
+export const HostMediaToggles = {
+  name: 'Host: Media Toggles',
+  args: {
+    isHost: true,
+    hostSecret: 'host-secret-story',
+  },
+  globals: {
+    livekitScenario: 'connectedHost',
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+
+    await userEvent.click(canvas.getByTitle(/mute microphone/i));
+    await expect(canvas.getByTitle(/unmute microphone/i)).toBeInTheDocument();
+
+    await userEvent.click(canvas.getByTitle(/turn camera off/i));
+    await expect(canvas.getByTitle(/turn camera on/i)).toBeInTheDocument();
+
+    await userEvent.click(canvas.getByTitle(/share screen/i));
+    await expect(canvas.getByTitle(/stop sharing screen/i)).toBeInTheDocument();
+  },
+};
+
 export const HostReconnecting = {
   name: 'Host: Reconnecting',
   args: {
@@ -99,10 +103,11 @@ export const HostEndForEveryoneError = {
     livekitScenario: 'connectedHost',
   },
   decorators: [
-    withMockedFetch(async () => ({
+    withStaticMockedFetch(async () => ({
       ok: false,
       status: 403,
       json: async () => ({ error: 'Invalid host secret' }),
+      text: async () => '{"error":"Invalid host secret"}',
     })),
   ],
   play: async ({ canvasElement }) => {

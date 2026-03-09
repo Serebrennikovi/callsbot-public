@@ -1,4 +1,3 @@
-import React from 'react';
 import { expect, fn, within } from '@storybook/test';
 import VideoRoom from './VideoRoom';
 
@@ -44,6 +43,13 @@ export const ConnectedHost = {
   },
 };
 
+export const ConnectedGuest = {
+  name: 'Connected (Guest)',
+  globals: {
+    livekitScenario: 'connectedGuest',
+  },
+};
+
 export const Reconnecting = {
   name: 'Reconnecting',
   globals: {
@@ -60,12 +66,5 @@ export const Disconnected = {
     const canvas = within(canvasElement);
 
     await expect(canvas.getByText(/connecting to video/i)).toBeInTheDocument();
-  },
-};
-
-export const Error = {
-  name: 'Error',
-  globals: {
-    livekitScenario: 'error',
   },
 };

@@ -62,7 +62,13 @@ const createEventBus = () => {
     emit(eventName, ...args) {
       const handlers = listeners.get(eventName);
       if (!handlers) return;
-      handlers.forEach((handler) => handler(...args));
+      handlers.forEach((handler) => {
+        try {
+          handler(...args);
+        } catch (error) {
+          console.error(`[LiveKitMock] Event handler failed for "${eventName}":`, error);
+        }
+      });
     },
   };
 };
@@ -222,7 +228,7 @@ export function useParticipants() {
   return useMockStoreState().participants;
 }
 
-export function useConnectionState() {
+export function useConnectionState(_room) {
   return useMockStoreState().connectionState;
 }
 
@@ -299,6 +305,8 @@ export function useTrackToggle({ source }) {
 
   return {
     enabled,
+    pending: false,
+    track: null,
     toggle,
   };
 }
@@ -359,10 +367,11 @@ export function LiveKitRoom({
       return;
     }
 
+    room.emit(RoomEvent.Connected);
     if (typeof onConnectedRef.current === 'function') {
       onConnectedRef.current();
     }
-  }, [connect, connectionState]);
+  }, [connect, connectionState, room]);
 
   React.useEffect(() => {
     if (!connect) {

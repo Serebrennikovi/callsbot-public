@@ -1,33 +1,15 @@
-import React from 'react';
 import { expect, userEvent, within } from '@storybook/test';
+import { RoomEvent } from 'livekit-client';
 import RoomApp from './RoomApp';
+import { __emitLiveKitRoomEvent } from '../../../.storybook/mocks/livekit-components-react.jsx';
+import { createJsonResponse, withMockedFetch } from '../../../.storybook/decorators/withMockedFetch.jsx';
 
-function withMockedFetch(Story, context) {
-  const handler = context.parameters?.fetchHandler;
-
-  React.useEffect(() => {
-    if (typeof handler !== 'function') {
-      return undefined;
-    }
-
-    const originalFetch = globalThis.fetch;
-    globalThis.fetch = (...args) => handler(...args);
-
-    return () => {
-      globalThis.fetch = originalFetch;
-    };
-  }, [handler]);
-
-  return <Story />;
-}
-
-function jsonResponse(status, body) {
-  return {
-    ok: status >= 200 && status < 300,
-    status,
-    json: async () => body,
-    text: async () => JSON.stringify(body),
-  };
+function guestTokenResponse() {
+  return createJsonResponse(200, {
+    token: 'room-token-connected',
+    is_host: false,
+    ai_enabled: true,
+  });
 }
 
 const meta = {
@@ -46,10 +28,16 @@ export default meta;
 
 export const Idle = {
   name: 'Idle',
+  globals: {
+    livekitScenario: 'connectedHost',
+  },
 };
 
 export const Joining = {
   name: 'Joining',
+  globals: {
+    livekitScenario: 'connectedHost',
+  },
   parameters: {
     fetchHandler: () => new Promise(() => {}),
   },
@@ -69,11 +57,7 @@ export const Connected = {
     livekitScenario: 'connectedGuest',
   },
   parameters: {
-    fetchHandler: async () => jsonResponse(200, {
-      token: 'room-token-connected',
-      is_host: false,
-      ai_enabled: true,
-    }),
+    fetchHandler: async () => guestTokenResponse(),
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -85,10 +69,35 @@ export const Connected = {
   },
 };
 
-export const Error = {
-  name: 'Error',
+export const Reconnecting = {
+  name: 'Reconnecting',
+  globals: {
+    livekitScenario: 'connectedGuest',
+  },
   parameters: {
-    fetchHandler: async () => jsonResponse(503, {
+    fetchHandler: async () => guestTokenResponse(),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+
+    await userEvent.type(canvas.getByLabelText(/your name/i), 'Alice');
+    await userEvent.click(canvas.getByRole('button', { name: /join room/i }));
+    await expect(await canvas.findByRole('button', { name: /leave room/i })).toBeInTheDocument();
+
+    __emitLiveKitRoomEvent(RoomEvent.Reconnecting);
+
+    await expect(canvas.getByRole('button', { name: /leave room/i })).toBeInTheDocument();
+    await expect(canvas.queryByText(/call ended/i)).not.toBeInTheDocument();
+  },
+};
+
+export const Error = {
+  name: 'Error: Token API',
+  globals: {
+    livekitScenario: 'connectedHost',
+  },
+  parameters: {
+    fetchHandler: async () => createJsonResponse(503, {
       error: 'LiveKit token request failed (503 Service Unavailable)',
     }),
   },
@@ -102,13 +111,31 @@ export const Error = {
   },
 };
 
+export const LiveKitError = {
+  name: 'Error: LiveKit Runtime',
+  globals: {
+    livekitScenario: 'error',
+  },
+  parameters: {
+    fetchHandler: async () => guestTokenResponse(),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+
+    await userEvent.type(canvas.getByLabelText(/your name/i), 'Alice');
+    await userEvent.click(canvas.getByRole('button', { name: /join room/i }));
+
+    await expect(await canvas.findByText(/livekit mock: connection failed/i)).toBeInTheDocument();
+  },
+};
+
 export const Ended = {
   name: 'Ended',
   globals: {
     livekitScenario: 'connectedGuest',
   },
   parameters: {
-    fetchHandler: async () => jsonResponse(200, {
+    fetchHandler: async () => createJsonResponse(200, {
       token: 'room-token-ended',
       is_host: false,
       ai_enabled: true,
