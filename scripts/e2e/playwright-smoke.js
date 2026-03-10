@@ -153,10 +153,29 @@ async function runAttempt(outputPath, attempt, totalAttempts) {
     await page.getByRole("button", { name: "Create Room" }).click();
 
     await page.waitForURL(/\/rooms\/room_[A-Za-z0-9]+/, { timeout: NAV_TIMEOUT_MS });
+    const createdRoomUrl = new URL(page.url());
+    const roomPath = createdRoomUrl.pathname;
+    const hostSecret = createdRoomUrl.searchParams.get("hs");
+    if (createdRoomUrl.searchParams.get("join") !== "1") {
+      throw new Error(`Expected create redirect to include join=1, got URL: ${createdRoomUrl.toString()}`);
+    }
+
+    // Landing regression check: open room URL without join=1.
+    const landingSearch = hostSecret ? `?hs=${encodeURIComponent(hostSecret)}` : "";
+    await page.goto(`${BASE_URL}${roomPath}${landingSearch}`, {
+      waitUntil: "networkidle",
+      timeout: NAV_TIMEOUT_MS,
+    });
+    await page.getByRole("heading", { name: /video call|playwright-smoke/i }).first().waitFor({ timeout: NAV_TIMEOUT_MS });
+    await page.getByRole("link", { name: "Join Call" }).waitFor({ timeout: NAV_TIMEOUT_MS });
+    await shot("02_landing");
+
+    await page.getByRole("link", { name: "Join Call" }).click();
+    await page.waitForURL(/\/rooms\/room_[A-Za-z0-9]+.*join=1/, { timeout: NAV_TIMEOUT_MS });
     await page.waitForSelector("#livekit-root", { timeout: NAV_TIMEOUT_MS });
-    await shot("02_room_created");
 
     await page.locator("#name").waitFor({ timeout: NAV_TIMEOUT_MS });
+    await shot("03_join_flow");
     await page.fill("#name", "Playwright Smoke");
     await page.getByRole("button", { name: "Join Room" }).click();
 
@@ -172,7 +191,7 @@ async function runAttempt(outputPath, attempt, totalAttempts) {
     }
 
     await page.waitForTimeout(5000);
-    await shot("03_after_join");
+    await shot("04_room_active");
 
     // Host flow must expose AI control in control bar.
     const aiControl = page.locator(
@@ -193,7 +212,7 @@ async function runAttempt(outputPath, attempt, totalAttempts) {
       waitUntil: "domcontentloaded",
       timeout: NAV_TIMEOUT_MS,
     });
-    await shot("04_storybook_index");
+    await shot("05_storybook_index");
 
     const sbTitle = await page.title();
     if (!sbTitle || sbTitle.includes("404") || sbTitle.includes("Not Found")) {

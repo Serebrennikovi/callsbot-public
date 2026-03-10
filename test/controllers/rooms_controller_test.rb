@@ -42,7 +42,7 @@ class RoomsControllerTest < ActionDispatch::IntegrationTest
   end
 
   # POST /rooms
-  test "create creates room with host_secret and redirects with hs param" do
+  test "create creates room with host_secret and redirects with join and hs params" do
     mock_livekit = Minitest::Mock.new
     mock_room_data = OpenStruct.new(name: "room_abc123", sid: "RM_123")
     mock_livekit.expect :create_room, mock_room_data, [ String ], empty_timeout: 300
@@ -54,7 +54,7 @@ class RoomsControllerTest < ActionDispatch::IntegrationTest
     end
 
     room = Room.last
-    assert_redirected_to room_path(room.room_name, hs: room.host_secret)
+    assert_redirected_to room_path(room.room_name, join: "1", hs: room.host_secret)
     assert_equal "Test Topic", room.topic
     assert_equal "active", room.status
     assert room.room_name.start_with?("room_")
@@ -74,7 +74,7 @@ class RoomsControllerTest < ActionDispatch::IntegrationTest
     end
 
     room = Room.last
-    assert_redirected_to room_path(room.room_name, hs: room.host_secret)
+    assert_redirected_to room_path(room.room_name, join: "1", hs: room.host_secret)
     assert_nil room.topic
     assert_not_nil room.host_secret
     assert_equal 16, room.host_secret.length
@@ -115,7 +115,7 @@ class RoomsControllerTest < ActionDispatch::IntegrationTest
     mock_livekit.expect :delete_room, OpenStruct.new, [ String ]
 
     # Force DB save to fail by making room_name not unique
-    existing_room = Room.create!(room_name: "room_fixed_name", status: "active")
+    Room.create!(room_name: "room_fixed_name", status: "active")
 
     # Override SecureRandom to return a predictable name that will conflict
     SecureRandom.stub :alphanumeric, "fixed_name" do
@@ -131,23 +131,67 @@ class RoomsControllerTest < ActionDispatch::IntegrationTest
   end
 
   # GET /rooms/:room_name
-  test "show renders join page for active room" do
-    room = Room.create!(room_name: "room_test123", status: "active", topic: "Test")
+  test "show renders landing page for active room by default" do
+    room = Room.create!(room_name: "room_test123", status: "active", topic: "Test topic")
 
     get room_path(room.room_name)
 
     assert_response :success
-    assert_select "div#livekit-root[data-room-name=?]", room.room_name
-    assert_select "div#livekit-root[data-ws-url=?]", "wss://test.livekit.cloud"
+    assert_select "h1", "Test topic"
+    assert_select "a[href=?]", room_path(room.room_name, join: "1"), text: "Join Call"
+    assert_select "script[src*='room']", count: 0
+    assert_select "div#livekit-root", count: 0
   end
 
-  test "show renders ended message for ended room" do
+  test "show renders landing page with default title when topic is blank" do
+    room = Room.create!(room_name: "room_without_topic", status: "active", topic: nil)
+
+    get room_path(room.room_name)
+
+    assert_response :success
+    assert_select "h1", "You've been invited to a video call"
+  end
+
+  test "show landing page preserves hs query param in join link" do
+    room = Room.create!(room_name: "room_hs123", status: "active", topic: "Topic")
+
+    get room_path(room.room_name, hs: "host_secret_42")
+
+    assert_response :success
+    assert_select "a[href=?]", room_path(room.room_name, join: "1", hs: "host_secret_42"), text: "Join Call"
+  end
+
+  test "show renders react room for active room when join is requested" do
+    room = Room.create!(room_name: "room_join123", status: "active", topic: "Test")
+
+    get room_path(room.room_name, join: "1")
+
+    assert_response :success
+    assert_select "div#livekit-root[data-room-name=?]", room.room_name
+    assert_select "div#livekit-root[data-ws-url=?]", "wss://test.livekit.cloud"
+    assert_select "script[src*='room']"
+  end
+
+  test "show renders ended landing for ended room" do
     room = Room.create!(room_name: "room_ended123", status: "ended", ended_at: Time.current)
 
     get room_path(room.room_name)
 
     assert_response :success
-    assert_select "h2", "This room has ended"
+    assert_select "h1", "This room has ended"
+    assert_select "a[href=?]", new_room_path, text: "Create a new room"
+    assert_select "script[src*='room']", count: 0
+    assert_select "div#livekit-root", count: 0
+  end
+
+  test "show with join still renders ended landing for ended room" do
+    room = Room.create!(room_name: "room_ended_join123", status: "ended", ended_at: Time.current)
+
+    get room_path(room.room_name, join: "1")
+
+    assert_response :success
+    assert_select "h1", "This room has ended"
+    assert_select "script[src*='room']", count: 0
     assert_select "div#livekit-root", count: 0
   end
 
@@ -155,5 +199,21 @@ class RoomsControllerTest < ActionDispatch::IntegrationTest
     get room_path("nonexistent_room")
 
     assert_response :not_found
+  end
+
+  test "show with join returns 404 for non-existent room" do
+    get room_path("nonexistent_room", join: "1")
+
+    assert_response :not_found
+  end
+
+  test "show with join returns 503 when LIVEKIT_WS_URL is missing" do
+    room = Room.create!(room_name: "room_missing_ws", status: "active", topic: "Test")
+    ENV.delete("LIVEKIT_WS_URL")
+
+    get room_path(room.room_name, join: "1")
+
+    assert_response :service_unavailable
+    assert_select "h2", "Service unavailable"
   end
 end

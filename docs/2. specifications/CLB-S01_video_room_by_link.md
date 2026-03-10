@@ -2,8 +2,8 @@
 
 **ID:** CLB-S01
 **Статус:** draft
-**Версия:** 3.3
-**Дата:** 2026-02-24
+**Версия:** 3.4
+**Дата:** 2026-03-10
 
 ---
 
@@ -21,7 +21,7 @@
 - Rails-приложение (rails new, PostgreSQL, модель Room)
 - LivekitService — обёртка над livekit-server-sdk-ruby
 - Создание комнаты (HTML-форма, временный UI до TG-бота)
-- Join page — гостевой вход по ссылке
+- Landing page перед звонком + Join flow по `?join=1`
 - React-остров для видеокомнаты (`@livekit/components-react`)
 - Управление видео/аудио (mute, camera toggle, leave)
 - Завершение комнаты
@@ -73,7 +73,8 @@ app/
 │   └── livekit_service.rb
 ├── views/
 │   └── rooms/
-│       ├── show.html.erb            # Join page (React mount point)
+│       ├── landing.html.erb         # Landing page (без React/WebRTC)
+│       ├── show.html.erb            # React room (рендер только при ?join=1)
 │       └── new.html.erb             # Create room form (временный UI)
 └── javascript/
     ├── components/
@@ -166,14 +167,14 @@ gem "rack-attack", "~> 6.7"
 
 ### POST /rooms (HTML)
 
-**Назначение:** Создать комнату. После создания — redirect на join page.
+**Назначение:** Создать комнату. После создания — redirect сразу в React-комнату (создатель минует landing).
 
 **Логика:**
 1. Валидировать CSRF-токен (стандартный Rails)
 2. Генерировать `room_name = "room_#{SecureRandom.alphanumeric(12)}"`
 3. `LivekitService.create_room(room_name, empty_timeout: 300)`
 4. Создать запись `Room` в БД (status: "active", topic: params[:topic])
-5. Redirect на `GET /rooms/:room_name`
+5. Redirect на `GET /rooms/:room_name?join=1&hs=<host_secret>`
 
 **Ошибки:**
 - LiveKit недоступен → flash error, render :new
@@ -183,35 +184,27 @@ gem "rack-attack", "~> 6.7"
 
 ### GET /rooms/:room_name (HTML)
 
-**Назначение:** Join page — точка входа для всех участников.
+**Назначение:** Landing page (anti-Zoom interception) и точка входа в React-комнату.
 
 **Логика:**
 1. Найти `Room` по `room_name`
 2. Если не найден → 404
-3. Если `status == "ended"` → показать «This room has ended»
-4. Иначе → render `show.html.erb` с React mount point
+3. Если `join != "1"` → render `landing.html.erb` (без `room.js`)
+4. Если `join == "1"` и `status == "ended"` → render `landing.html.erb` с «This room has ended»
+5. Если `join == "1"` и `status == "active"` → validate assets + `LIVEKIT_WS_URL`, затем render `show.html.erb` с React mount point
 
-**View (show.html.erb):**
-```erb
-<% content_for :head do %>
-  <%= stylesheet_link_tag "room" %>
-<% end %>
+**Матрица поведения:**
 
-<% if @room.ended? %>
-  <div class="text-center py-20">
-    <h2>This room has ended</h2>
-  </div>
-<% else %>
-  <div id="livekit-root"
-       data-room-name="<%= @room.room_name %>"
-       data-ws-url="<%= ENV['LIVEKIT_WS_URL'] %>"
-       data-token-url="<%= api_room_token_path(@room.room_name) %>">
-  </div>
-  <%= javascript_include_tag "room", defer: true %>
-<% end %>
-```
+| Состояние комнаты | URL | Результат |
+|-------------------|-----|-----------|
+| active | `/rooms/:name` | Landing page + кнопка `Join Call` |
+| active | `/rooms/:name?join=1` | React room (`show.html.erb` + `room.js`) |
+| ended | `/rooms/:name` | Landing с `This room has ended` |
+| ended | `/rooms/:name?join=1` | Landing с `This room has ended` |
 
-> **Важно:** `room.js` подключается **только** на странице комнаты (не в layout). React (~40KB gzipped) не грузится на других страницах.
+`landing.html.erb` показывает `room.topic` (или дефолт `You've been invited to a video call`) и строит ссылку `Join Call` на `?join=1`, сохраняя `?hs=` если он пришёл в исходном URL.
+
+> **Важно:** `room.js` подключается только при `?join=1` для active-комнаты. Landing не загружает React/WebRTC.
 
 ---
 
@@ -566,7 +559,8 @@ function CustomControlBar() {
 
 | Контекст | Механизм |
 |----------|----------|
-| Browser → Join page | Публичный доступ (знание room_name = доступ) |
+| Browser → Landing | Публичный доступ (знание room_name = доступ) |
+| Browser → React room (`?join=1`) | Публичный доступ (знание room_name = доступ) |
 | Browser → Token API | Валидация: name обязательно, room должна быть active |
 | Rails → LiveKit | LIVEKIT_API_KEY + LIVEKIT_API_SECRET (env) |
 
@@ -677,8 +671,8 @@ end
 - [ ] LivekitService: create_room, generate_token, delete_room
 - [x] `GET /health` — проверка PostgreSQL + Redis + LiveKit connectivity (200/503) ✅ CLB-T005
 - [ ] `GET /rooms/new` — форма создания комнаты
-- [ ] `POST /rooms` создаёт комнату на LiveKit + в БД, redirect на join page
-- [ ] `GET /rooms/:room_name` — join page с React mount point
+- [ ] `POST /rooms` создаёт комнату на LiveKit + в БД, redirect на `?join=1&hs=...`
+- [ ] `GET /rooms/:room_name` — landing page (без room.js), `?join=1` → React room
 - [ ] `POST /api/rooms/:room_name/token` — валидация имени, возврат JWT
 - [ ] `DELETE /api/rooms/:room_name` — завершение комнаты (в Api:: namespace, null_session)
 - [ ] React: GuestJoinForm → ввод имени → fetch token

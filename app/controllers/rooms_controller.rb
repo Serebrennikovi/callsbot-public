@@ -31,7 +31,7 @@ class RoomsController < ApplicationController
 
     if @room.save
       # Web creator becomes room host via host_secret in URL query param.
-      redirect_to room_path(@room.room_name, hs: @room.host_secret)
+      redirect_to room_path(@room.room_name, join: "1", hs: @room.host_secret)
     else
       # Compensation: delete LiveKit room if DB save fails
       if livekit_room_created
@@ -49,36 +49,16 @@ class RoomsController < ApplicationController
   def show
     @room = Room.find_by!(room_name: params[:room_name])
 
-    # CRITICAL FIX: Verify room.js asset was precompiled before rendering
-    # In production with config.assets.compile=false, missing asset → silent 404 → blank screen
-    # Dockerfile:61 should always precompile, but this catches CI/CD failures
-    unless Rails.application.assets&.find_asset("room") ||
-           File.exist?(Rails.root.join("public", "assets", "room-*.js").to_s.split("*").first + ".js") ||
-           Dir.glob(Rails.root.join("public", "assets", "room-*.js")).any?
-      Rails.logger.error "CRITICAL: room.js asset not precompiled, cannot render video room"
-      raise LivekitService::Error, "Video room assets not available"
+    unless join_requested?
+      @join_url = room_path(@room.room_name, landing_join_params)
+      return render :landing
     end
 
-    # HIGH FIX: Validate LIVEKIT_WS_URL is configured, trim whitespace, and validate format
-    # Without trim: trailing space causes WebSocket connection failure → generic error
-    # Without format validation: malformed URL causes connection failure → misleading error
-    @ws_url = ENV["LIVEKIT_WS_URL"]&.strip
-    unless @ws_url.present?
-      Rails.logger.error "LIVEKIT_WS_URL not configured or empty"
-      raise LivekitService::Error, "LiveKit WebSocket URL not configured"
-    end
+    return render :landing if @room.ended?
 
-    # Validate URL format to catch malformed URLs early (before client tries to connect)
-    begin
-      uri = URI.parse(@ws_url)
-      unless uri.is_a?(URI::WS) || uri.is_a?(URI::WSS) || @ws_url.start_with?("ws://", "wss://")
-        raise URI::InvalidURIError, "URL must use ws:// or wss:// scheme"
-      end
-    rescue URI::InvalidURIError => e
-      Rails.logger.error "LIVEKIT_WS_URL has invalid format: #{e.message}"
-      raise LivekitService::Error, "LiveKit WebSocket URL is malformed"
-    end
-  rescue LivekitService::Error => e
+    ensure_room_asset_available!
+    @ws_url = validated_ws_url!
+  rescue LivekitService::Error
     flash.now[:alert] = "Video service temporarily unavailable. Please try again later."
     render html: helpers.content_tag(:div,
       helpers.content_tag(:h2, "Service unavailable", class: "text-2xl font-bold text-gray-800 mb-2") +
@@ -98,5 +78,47 @@ class RoomsController < ApplicationController
 
   def room_params
     params.fetch(:room, {}).permit(:topic)
+  end
+
+  def join_requested?
+    params[:join].to_s == "1"
+  end
+
+  def landing_join_params
+    join_params = { join: "1" }
+    host_secret = params[:hs].to_s
+    join_params[:hs] = host_secret if host_secret.present?
+    join_params
+  end
+
+  def ensure_room_asset_available!
+    # Verify room.js asset was precompiled before rendering the React room.
+    unless Rails.application.assets&.find_asset("room") ||
+           File.exist?(Rails.root.join("public", "assets", "room-*.js").to_s.split("*").first + ".js") ||
+           Dir.glob(Rails.root.join("public", "assets", "room-*.js")).any?
+      Rails.logger.error "CRITICAL: room.js asset not precompiled, cannot render video room"
+      raise LivekitService::Error, "Video room assets not available"
+    end
+  end
+
+  def validated_ws_url!
+    ws_url = ENV["LIVEKIT_WS_URL"]&.strip
+    unless ws_url.present?
+      Rails.logger.error "LIVEKIT_WS_URL not configured or empty"
+      raise LivekitService::Error, "LiveKit WebSocket URL not configured"
+    end
+
+    # Validate URL format to catch malformed URLs early (before client tries to connect).
+    begin
+      uri = URI.parse(ws_url)
+      unless uri.is_a?(URI::WS) || uri.is_a?(URI::WSS) || ws_url.start_with?("ws://", "wss://")
+        raise URI::InvalidURIError, "URL must use ws:// or wss:// scheme"
+      end
+    rescue URI::InvalidURIError => e
+      Rails.logger.error "LIVEKIT_WS_URL has invalid format: #{e.message}"
+      raise LivekitService::Error, "LiveKit WebSocket URL is malformed"
+    end
+
+    ws_url
   end
 end

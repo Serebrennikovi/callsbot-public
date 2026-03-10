@@ -4,7 +4,7 @@
 **Статус:** Setup
 **Архитектура:** см. [CLB-architecture.md](CLB-architecture.md)
 **История:** см. [CLB-CHANGELOG.md](CLB-CHANGELOG.md)
-**Последнее обновление:** 2026-03-09 — CLB-T040 ✅ (Консолидация секции LiveKit в CallsBot в архитектуре)
+**Последнее обновление:** 2026-03-10 — CLB-T041 (landing-page flow реализован, тесты зелёные, ожидает `$accept`)
 
 ---
 
@@ -143,6 +143,12 @@
 | ~~[CLB-T033](3.%20tasks/Done/S04/CLB-T033_deploy_docker_launch_done.md)~~ | ~~Запуск Docker-контейнеров (build, up, migrations)~~ | M | T030, T031, T032 | ✅ 2026-03-04 |
 | ~~[CLB-T034](3.%20tasks/Done/S04/CLB-T034_deploy_e2e_testing_done.md)~~ | ~~E2E тестирование на production~~ | S | T033 | ✅ 2026-03-04 |
 | ~~[CLB-T035](3.%20tasks/Done/S04/CLB-T035_deploy_automation_script_done.md)~~ | ~~Автоматизация деплоя (deploy.sh script)~~ | S | T033, T034 | ✅ 2026-03-05 |
+
+### UX Fix: Landing page перед видеокомнатой (P0)
+
+| Задача | Описание | Размер | Зависит от | Статус |
+|--------|----------|--------|------------|--------|
+| [CLB-T041](3.%20tasks/S01/CLB-T041_s01_landing_page.md) | Landing page перед видеокомнатой (anti-Zoom interception) | M | — | `in_progress` |
 
 ### CLB-S01: Видеокомната по ссылке (P0)
 

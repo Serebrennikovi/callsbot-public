@@ -19,7 +19,7 @@ class FullFlowTest < ActionDispatch::IntegrationTest
     end
   end
 
-  # AC: Integration happy path: create room → open join page → get token → verify response
+  # AC: Integration happy path: create room → open landing page → get token → verify response
   test "full happy path: create room, open join page, get token" do
     # Mock only create_room (external API), use real generate_token (internal logic)
     # to verify JWT signature correctness and keyword arguments.
@@ -49,6 +49,14 @@ class FullFlowTest < ActionDispatch::IntegrationTest
       assert_response :redirect
 
       # Extract room_name from redirect location
+      # Redirect should bypass landing for creator (?join=1&hs=...)
+      redirect_uri = URI.parse(response.headers["Location"])
+      room_name_from_redirect = redirect_uri.path.match(%r{\A/rooms/([^/]+)\z})[1]
+      room_from_redirect = Room.find_by!(room_name: room_name_from_redirect)
+      redirect_params = Rack::Utils.parse_nested_query(redirect_uri.query)
+      assert_equal "1", redirect_params["join"]
+      assert_equal room_from_redirect.host_secret, redirect_params["hs"]
+
       follow_redirect!
       assert_response :success
       room_name = @request.path.match(%r{/rooms/([^/]+)})[1]
@@ -60,11 +68,12 @@ class FullFlowTest < ActionDispatch::IntegrationTest
       assert_equal "active", room.status
       assert_equal "Full Flow Test", room.topic
 
-      # Step 2: Open join page (GET /rooms/:room_name)
+      # Step 2: Open landing page (GET /rooms/:room_name)
       get room_path(room_name)
       assert_response :success
-      # Verify React root element is present (not ended room message)
-      assert_select "div#livekit-root", 1
+      assert_select "h1", "Full Flow Test"
+      assert_select "a[href=?]", room_path(room_name, join: "1"), text: "Join Call"
+      assert_select "div#livekit-root", count: 0
 
       # Step 3: Get token (POST /api/rooms/:room_name/token)
       post token_api_room_path(room_name), params: { name: "Test User" }, as: :json
@@ -91,7 +100,7 @@ class FullFlowTest < ActionDispatch::IntegrationTest
     # Join page for ended room should show "room has ended" message (200 OK)
     get room_path(room.room_name)
     assert_response :success
-    assert_select "h2", text: "This room has ended"
+    assert_select "h1", text: "This room has ended"
 
     # Verify React component is NOT mounted for ended room (CLB-S01:200-211)
     assert_select "div#livekit-root", count: 0
