@@ -31,7 +31,7 @@ gem "dotenv-rails"
 gem "rack-attack", "~> 6.7"
 
 # Telegram Bot API client
-gem "telegram-bot-ruby", "~> 2.5", require: "telegram/bot"
+gem "telegram-bot-ruby", "~> 2.7", require: "telegram/bot"
 
 # OpenAI API client (for NLP schedule parsing)
 gem "ruby-openai", "~> 7.0"
