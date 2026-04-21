@@ -195,7 +195,9 @@ GEM
     marcel (1.1.0)
     matrix (0.4.3)
     mini_mime (1.1.5)
-    minitest (5.27.0)
+    minitest (6.0.5)
+      drb (~> 2.0)
+      prism (~> 1.5)
     msgpack (1.8.0)
     multipart-post (2.4.1)
     net-http (0.9.1)
@@ -403,7 +405,7 @@ DEPENDENCIES
   jbuilder
   jsbundling-rails
   livekit-server-sdk (~> 0.9)
-  minitest (~> 5.0)
+  minitest (~> 6.0)
   pg (~> 1.1)
   puma (>= 5.0)
   rack-attack (~> 6.7)

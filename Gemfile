@@ -60,7 +60,7 @@ gem "bootsnap", require: false
 
 group :development, :test do
   # Minitest compatible with Rails 7.2
-  gem "minitest", "~> 5.0"
+  gem "minitest", "~> 6.0"
 
   # See https://guides.rubyonrails.org/debugging_rails_applications.html#debugging-with-the-debug-gem
   gem "debug", platforms: %i[ mri windows ], require: "debug/prelude"
