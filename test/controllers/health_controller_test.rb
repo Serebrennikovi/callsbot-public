@@ -320,7 +320,7 @@ class HealthControllerTest < ActionDispatch::IntegrationTest
     end
 
     # Pre-populate stale in-memory result (inside lock for thread-safe write)
-    test-token do
+    HealthController.singleflight_mutex.synchronize do
       HealthController.inflight_result = { status: "ok", postgres: "ok", redis: "ok", livekit: "ok" }
       HealthController.inflight_time = Time.current - 10.seconds # Expired
     end

@@ -12,6 +12,15 @@ const ATTEMPTS = Number(process.env.SMOKE_ATTEMPTS || "3");
 const NAV_TIMEOUT_MS = Number(process.env.SMOKE_NAV_TIMEOUT_MS || "30000");
 const HEALTH_WAIT_TIMEOUT_MS = Number(process.env.SMOKE_HEALTH_TIMEOUT_MS || "120000");
 const HEALTH_POLL_INTERVAL_MS = Number(process.env.SMOKE_HEALTH_POLL_MS || "5000");
+const RTC_SETTLE_TIMEOUT_MS = Number(process.env.SMOKE_RTC_SETTLE_TIMEOUT_MS || "18000");
+const SCREEN_SHARE_REQUIRED = process.env.SMOKE_REQUIRE_SCREEN_SHARE !== "0";
+const CHROMIUM_MEDIA_ARGS = [
+  "--use-fake-ui-for-media-stream",
+  "--use-fake-device-for-media-stream",
+  "--enable-usermedia-screen-capturing",
+  "--auto-select-desktop-capture-source=Entire screen",
+  `--unsafely-treat-insecure-origin-as-secure=${new URL(BASE_URL).origin}`,
+];
 
 const CONSOLE_ERROR_IGNORE_PATTERNS = [
   "favicon.ico",
@@ -35,6 +44,162 @@ function sleep(ms) {
 function isIgnoredConsoleError(line) {
   const normalized = line.toLowerCase();
   return CONSOLE_ERROR_IGNORE_PATTERNS.some((pattern) => normalized.includes(pattern));
+}
+
+async function waitForTitle(page, pattern, label, timeout = 10000) {
+  const locator = page.getByTitle(pattern).first();
+  try {
+    await locator.waitFor({ state: "visible", timeout });
+  } catch (err) {
+    throw new Error(`Expected ${label}`);
+  }
+  return locator;
+}
+
+async function waitForAnyTitle(page, states, label, timeout = 10000) {
+  const startedAt = Date.now();
+
+  while (Date.now() - startedAt < timeout) {
+    for (const state of states) {
+      const locator = page.getByTitle(state.pattern).first();
+      if (await locator.isVisible().catch(() => false)) {
+        return { ...state, locator };
+      }
+    }
+
+    await sleep(250);
+  }
+
+  throw new Error(`Expected ${label}`);
+}
+
+async function ensureMediaState(page, control, desiredState) {
+  const current = await waitForAnyTitle(
+    page,
+    [
+      { name: "on", pattern: control.onPattern },
+      { name: "off", pattern: control.offPattern },
+    ],
+    `${control.name} control`
+  );
+
+  const path = [current.name];
+  if (current.name === desiredState) {
+    return path;
+  }
+
+  await current.locator.click();
+  await waitForTitle(
+    page,
+    desiredState === "on" ? control.onPattern : control.offPattern,
+    `${control.name} ${desiredState}`
+  );
+  path.push(desiredState);
+  return path;
+}
+
+function formatCycle(path) {
+  return path.join(" -> ");
+}
+
+async function assertNoRoomConnectionError(page, label) {
+  const connectionErrorHeading = page.getByRole("heading", { name: /^Connection Error$/i }).first();
+  if (await connectionErrorHeading.isVisible().catch(() => false)) {
+    const bodyText = await page.locator("body").innerText().catch(() => "");
+    throw new Error(`LiveKit room connection error rendered ${label}: ${bodyText}`);
+  }
+}
+
+async function runMediaToggleChecks(page, shot) {
+  const microphoneControl = {
+    name: "microphone",
+    onPattern: /^Mute microphone$/i,
+    offPattern: /^Unmute microphone$/i,
+  };
+  const cameraControl = {
+    name: "camera",
+    onPattern: /^Turn camera off$/i,
+    offPattern: /^Turn camera on$/i,
+  };
+  const screenShareControl = {
+    name: "screen share",
+    onPattern: /^Stop sharing screen$/i,
+    offPattern: /^Share screen$/i,
+  };
+  const mediaToggleChecks = {
+    microphone: { status: "pending" },
+    camera: { status: "pending" },
+    screenShare: {
+      status: "pending",
+      required: SCREEN_SHARE_REQUIRED,
+      chromiumArgs: CHROMIUM_MEDIA_ARGS,
+    },
+  };
+
+  const microphoneCycle = await ensureMediaState(page, microphoneControl, "on");
+  mediaToggleChecks.microphone = {
+    status: "passed",
+    cycle: formatCycle(microphoneCycle),
+  };
+
+  const cameraCycle = await ensureMediaState(page, cameraControl, "on");
+  mediaToggleChecks.camera = {
+    status: "passed",
+    cycle: formatCycle(cameraCycle),
+  };
+
+  let screenShareEnabled = false;
+  let screenShareCycle = [];
+  try {
+    screenShareCycle = await ensureMediaState(page, screenShareControl, "on");
+    screenShareEnabled = true;
+    mediaToggleChecks.screenShare = {
+      status: "passed",
+      cycle: formatCycle(screenShareCycle),
+      required: SCREEN_SHARE_REQUIRED,
+      chromiumArgs: CHROMIUM_MEDIA_ARGS,
+    };
+  } catch (err) {
+    mediaToggleChecks.screenShare = {
+      status: SCREEN_SHARE_REQUIRED ? "failed" : "manual_fallback_required",
+      required: SCREEN_SHARE_REQUIRED,
+      chromiumArgs: CHROMIUM_MEDIA_ARGS,
+      error: err.message || String(err),
+      manualFallback: SCREEN_SHARE_REQUIRED
+        ? null
+        : "Run the production room smoke in a headed Chromium build and verify Share screen -> Stop sharing screen with screenshots.",
+    };
+
+    if (SCREEN_SHARE_REQUIRED) {
+      const wrapped = new Error(`Screen share automation failed: ${err.message || String(err)}`);
+      wrapped.mediaToggleChecks = mediaToggleChecks;
+      throw wrapped;
+    }
+  }
+
+  await shot("05_media_enabled");
+  await sleep(RTC_SETTLE_TIMEOUT_MS);
+  await assertNoRoomConnectionError(page, `after ${RTC_SETTLE_TIMEOUT_MS}ms media settle`);
+  mediaToggleChecks.rtcConnection = {
+    status: "passed",
+    settleMs: RTC_SETTLE_TIMEOUT_MS,
+  };
+
+  microphoneCycle.push(...await ensureMediaState(page, microphoneControl, "off").then((path) => path.slice(1)));
+  mediaToggleChecks.microphone.cycle = formatCycle(microphoneCycle);
+
+  cameraCycle.push(...await ensureMediaState(page, cameraControl, "off").then((path) => path.slice(1)));
+  mediaToggleChecks.camera.cycle = formatCycle(cameraCycle);
+
+  if (screenShareEnabled) {
+    screenShareCycle.push(...await ensureMediaState(page, screenShareControl, "off").then((path) => path.slice(1)));
+    mediaToggleChecks.screenShare.cycle = formatCycle(screenShareCycle);
+  }
+
+  await shot("06_media_disabled");
+  await assertNoRoomConnectionError(page, "after media disable");
+
+  return mediaToggleChecks;
 }
 
 async function waitForHealth(outputPath) {
@@ -79,10 +244,11 @@ async function runAttempt(outputPath, attempt, totalAttempts) {
   const consoleErrors = [];
   const requestFailures = [];
   const serverErrors = [];
+  let mediaToggleChecks = null;
 
   const browser = await chromium.launch({
     headless: true,
-    args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"],
+    args: CHROMIUM_MEDIA_ARGS,
   });
 
   let context = null;
@@ -207,12 +373,14 @@ async function runAttempt(outputPath, attempt, totalAttempts) {
       throw new Error("Detected undefined-property crash text in rendered page");
     }
 
+    mediaToggleChecks = await runMediaToggleChecks(page, shot);
+
     // Storybook static build check
     await page.goto(`${BASE_URL}/storybook/index.html`, {
       waitUntil: "domcontentloaded",
       timeout: NAV_TIMEOUT_MS,
     });
-    await shot("05_storybook_index");
+    await shot("07_storybook_index");
 
     const sbTitle = await page.title();
     if (!sbTitle || sbTitle.includes("404") || sbTitle.includes("Not Found")) {
@@ -240,6 +408,7 @@ async function runAttempt(outputPath, attempt, totalAttempts) {
       consoleErrorCount: consoleErrors.length,
       requestFailureCount: requestFailures.length,
       serverErrorCount: serverErrors.length,
+      mediaToggleChecks,
     };
   } catch (err) {
     if (page) {
@@ -262,6 +431,7 @@ async function runAttempt(outputPath, attempt, totalAttempts) {
       consoleErrors: consoleErrors.filter((line) => !isIgnoredConsoleError(line)),
       requestFailures,
       serverErrors,
+      mediaToggleChecks: mediaToggleChecks || err.mediaToggleChecks || null,
     };
     await saveJson(path.join(outputPath, `attempt_${attempt}_errors.json`), details);
     throw err;

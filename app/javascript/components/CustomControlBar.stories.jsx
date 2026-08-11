@@ -65,14 +65,27 @@ export const HostMediaToggles = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
 
-    await userEvent.click(canvas.getByTitle(/mute microphone/i));
-    await expect(canvas.getByTitle(/unmute microphone/i)).toBeInTheDocument();
+    await expect(canvas.getByTitle(/^Mute microphone$/i)).toBeInTheDocument();
+    await userEvent.click(canvas.getByTitle(/^Mute microphone$/i));
+    await expect(canvas.getByTitle(/^Unmute microphone$/i)).toBeInTheDocument();
+    await userEvent.click(canvas.getByTitle(/^Unmute microphone$/i));
+    await expect(canvas.getByTitle(/^Mute microphone$/i)).toBeInTheDocument();
+    await userEvent.click(canvas.getByTitle(/^Mute microphone$/i));
+    await expect(canvas.getByTitle(/^Unmute microphone$/i)).toBeInTheDocument();
 
-    await userEvent.click(canvas.getByTitle(/turn camera off/i));
-    await expect(canvas.getByTitle(/turn camera on/i)).toBeInTheDocument();
+    await expect(canvas.getByTitle(/^Turn camera off$/i)).toBeInTheDocument();
+    await userEvent.click(canvas.getByTitle(/^Turn camera off$/i));
+    await expect(canvas.getByTitle(/^Turn camera on$/i)).toBeInTheDocument();
+    await userEvent.click(canvas.getByTitle(/^Turn camera on$/i));
+    await expect(canvas.getByTitle(/^Turn camera off$/i)).toBeInTheDocument();
+    await userEvent.click(canvas.getByTitle(/^Turn camera off$/i));
+    await expect(canvas.getByTitle(/^Turn camera on$/i)).toBeInTheDocument();
 
-    await userEvent.click(canvas.getByTitle(/share screen/i));
-    await expect(canvas.getByTitle(/stop sharing screen/i)).toBeInTheDocument();
+    await expect(canvas.getByTitle(/^Share screen$/i)).toBeInTheDocument();
+    await userEvent.click(canvas.getByTitle(/^Share screen$/i));
+    await expect(canvas.getByTitle(/^Stop sharing screen$/i)).toBeInTheDocument();
+    await userEvent.click(canvas.getByTitle(/^Stop sharing screen$/i));
+    await expect(canvas.getByTitle(/^Share screen$/i)).toBeInTheDocument();
   },
 };
 

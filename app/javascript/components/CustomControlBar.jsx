@@ -7,17 +7,54 @@ import LeaveActionDialog from './LeaveActionDialog';
 
 const DISCONNECT_TIMEOUT_MS = 5000;
 const END_FOR_EVERYONE_TIMEOUT_MS = 10000;
+const MEDIA_BUTTON_BASE_CLASS = 'flex items-center justify-center w-14 h-14 rounded-full transition-all duration-200 disabled:opacity-60 disabled:cursor-not-allowed';
 
 export default function CustomControlBar({ roomName, isHost, aiEnabled, hostSecret, onDisconnected }) {
   const room = useRoomContext();
-  const { enabled: micEnabled, toggle: toggleMic } = useTrackToggle({ source: Track.Source.Microphone });
-  const { enabled: cameraEnabled, toggle: toggleCamera } = useTrackToggle({ source: Track.Source.Camera });
-  const { enabled: screenShareEnabled, toggle: toggleScreenShare } = useTrackToggle({ source: Track.Source.ScreenShare });
+  const handleDeviceError = React.useCallback((source, error) => {
+    console.warn(`[CustomControlBar] ${source} device error:`, error);
+  }, []);
+  const handleMicDeviceError = React.useCallback((error) => {
+    handleDeviceError(Track.Source.Microphone, error);
+  }, [handleDeviceError]);
+  const handleCameraDeviceError = React.useCallback((error) => {
+    handleDeviceError(Track.Source.Camera, error);
+  }, [handleDeviceError]);
+  const handleScreenShareDeviceError = React.useCallback((error) => {
+    handleDeviceError(Track.Source.ScreenShare, error);
+  }, [handleDeviceError]);
+  const {
+    enabled: micEnabled,
+    pending: micPending,
+    buttonProps: micButtonProps,
+  } = useTrackToggle({
+    source: Track.Source.Microphone,
+    onDeviceError: handleMicDeviceError,
+  });
+  const {
+    enabled: cameraEnabled,
+    pending: cameraPending,
+    buttonProps: cameraButtonProps,
+  } = useTrackToggle({
+    source: Track.Source.Camera,
+    onDeviceError: handleCameraDeviceError,
+  });
+  const {
+    enabled: screenShareEnabled,
+    pending: screenSharePending,
+    buttonProps: screenShareButtonProps,
+  } = useTrackToggle({
+    source: Track.Source.ScreenShare,
+    onDeviceError: handleScreenShareDeviceError,
+  });
   const [isLeaving, setIsLeaving] = React.useState(false);
   const [isEnding, setIsEnding] = React.useState(false);
   const [isLeaveDialogOpen, setIsLeaveDialogOpen] = React.useState(false);
   const [endError, setEndError] = React.useState(null);
   const endRequestControllerRef = React.useRef(null);
+  const micTitle = micPending ? 'Updating microphone...' : (micEnabled ? 'Mute microphone' : 'Unmute microphone');
+  const cameraTitle = cameraPending ? 'Updating camera...' : (cameraEnabled ? 'Turn camera off' : 'Turn camera on');
+  const screenShareTitle = screenSharePending ? 'Updating screen share...' : (screenShareEnabled ? 'Stop sharing screen' : 'Share screen');
 
   const disconnectSafely = React.useCallback(async () => {
     let timeoutId;
@@ -160,13 +197,16 @@ export default function CustomControlBar({ roomName, isHost, aiEnabled, hostSecr
       <div className="max-w-screen-lg mx-auto flex items-center justify-center gap-3 sm:gap-4 flex-wrap">
         {/* Microphone Toggle */}
         <button
-          onClick={toggleMic}
-          className={`flex items-center justify-center w-14 h-14 rounded-full transition-all duration-200 ${
+          {...micButtonProps}
+          type="button"
+          disabled={micButtonProps.disabled || micPending}
+          className={`${MEDIA_BUTTON_BASE_CLASS} ${micButtonProps.className || ''} ${
             micEnabled
               ? 'bg-gray-700 hover:bg-gray-600 text-white'
               : 'bg-red-600 hover:bg-red-700 text-white'
           }`}
-          title={micEnabled ? 'Mute microphone' : 'Unmute microphone'}
+          title={micTitle}
+          aria-label={micTitle}
         >
           {micEnabled ? (
             <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -191,13 +231,16 @@ export default function CustomControlBar({ roomName, isHost, aiEnabled, hostSecr
 
         {/* Camera Toggle */}
         <button
-          onClick={toggleCamera}
-          className={`flex items-center justify-center w-14 h-14 rounded-full transition-all duration-200 ${
+          {...cameraButtonProps}
+          type="button"
+          disabled={cameraButtonProps.disabled || cameraPending}
+          className={`${MEDIA_BUTTON_BASE_CLASS} ${cameraButtonProps.className || ''} ${
             cameraEnabled
               ? 'bg-gray-700 hover:bg-gray-600 text-white'
               : 'bg-red-600 hover:bg-red-700 text-white'
           }`}
-          title={cameraEnabled ? 'Turn camera off' : 'Turn camera on'}
+          title={cameraTitle}
+          aria-label={cameraTitle}
         >
           {cameraEnabled ? (
             <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -222,13 +265,16 @@ export default function CustomControlBar({ roomName, isHost, aiEnabled, hostSecr
 
         {/* Screen Share Toggle */}
         <button
-          onClick={toggleScreenShare}
-          className={`flex items-center justify-center w-14 h-14 rounded-full transition-all duration-200 ${
+          {...screenShareButtonProps}
+          type="button"
+          disabled={screenShareButtonProps.disabled || screenSharePending}
+          className={`${MEDIA_BUTTON_BASE_CLASS} ${screenShareButtonProps.className || ''} ${
             screenShareEnabled
               ? 'bg-blue-600 hover:bg-blue-700 text-white'
               : 'bg-gray-700 hover:bg-gray-600 text-white'
           }`}
-          title={screenShareEnabled ? 'Stop sharing screen' : 'Share screen'}
+          title={screenShareTitle}
+          aria-label={screenShareTitle}
         >
           <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path

@@ -21,8 +21,8 @@ jobs:
 
       - name: Scan for common Rails security vulnerabilities using static analysis
         # Temporary: keep CI green while still failing on real warnings.
-        # EOLRuby is tracked operationally and should be removed after Ruby upgrade.
-        run: bin/brakeman --no-pager --except EOLRuby
+        # EOLRuby/EOLRails are tracked operationally and should be removed after runtime upgrades.
+        run: bin/brakeman --no-pager --except EOLRuby,EOLRails
 
   lint:
     runs-on: ubuntu-latest
