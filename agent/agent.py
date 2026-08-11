@@ -19,6 +19,7 @@ from livekit.plugins import silero
 from .api_client import check_room_info, post_summary
 from .stt_buffer import SttBuffer
 from .summary import generate_summary
+from .local_whisper_stt import LocalWhisperSTT
 
 LOGGER = logging.getLogger("callsbot.agent")
 
@@ -42,6 +43,18 @@ Now you are joining the voice conversation. Rules:
 - You have context of the entire meeting from the transcript above
 """
 
+def _build_stt():
+    """STT backend: openai (default) or local faster-whisper."""
+    backend = os.getenv("STT_BACKEND", "openai").strip().lower()
+    if backend == "local":
+        return LocalWhisperSTT(
+            model_size=os.getenv("WHISPER_MODEL", "large-v3"),
+            device=os.getenv("WHISPER_DEVICE", "cpu"),
+            compute_type=os.getenv("WHISPER_COMPUTE_TYPE", "int8"),
+            download_root=os.getenv("WHISPER_MODEL_DIR") or None,
+            language=os.getenv("WHISPER_LANGUAGE") or None,
+        )
+    return lk_openai.STT(model=os.getenv("STT_MODEL", "whisper-1"))
 
 def _maybe_await(result: Any) -> Awaitable[Any]:
     if inspect.isawaitable(result):
@@ -247,7 +260,7 @@ class CallsBotAgent:
     def __init__(self, ctx: JobContext) -> None:
         self.ctx = ctx
         self.stt_buffer = SttBuffer()
-        self.stt = lk_openai.STT(model=os.getenv("STT_MODEL", "whisper-1"))
+        self.stt = _build_stt()
         self.realtime_session: Optional[AgentSession] = None
         self._audio_tasks: List[asyncio.Task[Any]] = []
         self._realtime_lock = asyncio.Lock()
@@ -318,11 +331,16 @@ class CallsBotAgent:
         finally:
             # Cancel audio tasks outside the pipeline so they are cleaned up
             # even if the pipeline times out or fails.
-            for task in list(self._audio_tasks):
-                task.cancel()
-            await asyncio.gather(*self._audio_tasks, return_exceptions=True)
+            remaining = [t for t in list(self._audio_tasks) if not t.done()]
+            if remaining:
+                for t in remaining:
+                    t.cancel()
+                await asyncio.gather(*remaining, return_exceptions=True)
 
     async def _run_shutdown_summary_pipeline(self) -> None:
+        if self._audio_tasks:
+            await asyncio.gather(*list(self._audio_tasks), return_exceptions=True)
+
         if self.realtime_session is not None:
             await self.stop_realtime()
 
@@ -460,8 +478,21 @@ class CallsBotAgent:
             LOGGER.exception("STT consume failed for speaker=%s: %s", speaker, error)
         finally:
             close_method = getattr(stream, "aclose", None) or getattr(stream, "close", None)
+            final_text = ""
             if callable(close_method):
-                await _maybe_await(close_method())
+                try:
+                    result = await _maybe_await(close_method())
+                    if isinstance(result, str):
+                        final_text = result.strip()
+                except Exception:
+                    LOGGER.exception(
+                        "Failed to close STT stream for speaker=%s", speaker
+                    )
+
+            if final_text:
+                self.stt_buffer.append(text=final_text, speaker=speaker)
+                LOGGER.info("STT final segment [%s]: %s", speaker, final_text)
+
             audio_close = getattr(audio_stream, "aclose", None) or getattr(
                 audio_stream, "close", None
             )
@@ -746,7 +777,7 @@ def run() -> None:
     cli.run_app(
         WorkerOptions(
             entrypoint_fnc=entrypoint,
-            agent_name=os.getenv("AGENT_NAME", AGENT_NAME),
+            agent_name=os.getenv("AGENT_NAME", ""),
         )
     )
 
