@@ -49,6 +49,7 @@ export const HostEnabled = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
 
+    await expect(await canvas.findByRole('button', { name: /ai off/i })).toBeInTheDocument();
     __emitLiveKitDataMessage({ type: 'ai_speaking_state', enabled: true });
 
     await expect(await canvas.findByRole('button', { name: /ai on/i })).toBeInTheDocument();

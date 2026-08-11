@@ -11,6 +11,10 @@ const path = require('path');
 
 const BASE_URL = process.env.STORYBOOK_URL || 'http://localhost:6006';
 const SCREENSHOT_DIR = process.env.SCREENSHOT_DIR || 'tmp/storybook-screenshots';
+const MEDIA_TOGGLE_STORY_CANDIDATES = [
+  'room-ui-livekit-customcontrolbar--host-connected',
+  'room-ui-livekit-custom-control-bar--host-connected',
+];
 
 // Stories that intentionally render nothing (blank by design)
 const BLANK_BY_DESIGN = new Set([
@@ -22,6 +26,50 @@ const BLANK_BY_DESIGN = new Set([
 const ERROR_BY_DESIGN = new Set([
   'room-ui-livekit-errorboundary--runtime-fallback',
 ]);
+
+function findMediaToggleStory(stories) {
+  for (const candidate of MEDIA_TOGGLE_STORY_CANDIDATES) {
+    if (stories.includes(candidate)) {
+      return candidate;
+    }
+  }
+
+  return stories.find((storyId) =>
+    storyId.includes('customcontrolbar') && storyId.endsWith('--host-connected')
+  );
+}
+
+async function waitForTitle(page, pattern, label) {
+  const locator = page.getByTitle(pattern).first();
+  try {
+    await locator.waitFor({ state: 'visible', timeout: 5000 });
+  } catch (err) {
+    throw new Error(`Media toggle regression failed: expected ${label}`);
+  }
+  return locator;
+}
+
+async function clickAndExpectTitle(page, fromPattern, toPattern, controlName, nextState) {
+  const button = await waitForTitle(page, fromPattern, `${controlName} before ${nextState}`);
+  await button.click();
+  await waitForTitle(page, toPattern, `${controlName} ${nextState}`);
+}
+
+async function runMediaToggleRegression(page) {
+  await waitForTitle(page, /^Mute microphone$/i, 'microphone initially enabled');
+  await clickAndExpectTitle(page, /^Mute microphone$/i, /^Unmute microphone$/i, 'microphone', 'disabled');
+  await clickAndExpectTitle(page, /^Unmute microphone$/i, /^Mute microphone$/i, 'microphone', 'enabled again');
+  await clickAndExpectTitle(page, /^Mute microphone$/i, /^Unmute microphone$/i, 'microphone', 'disabled again');
+
+  await waitForTitle(page, /^Turn camera off$/i, 'camera initially enabled');
+  await clickAndExpectTitle(page, /^Turn camera off$/i, /^Turn camera on$/i, 'camera', 'disabled');
+  await clickAndExpectTitle(page, /^Turn camera on$/i, /^Turn camera off$/i, 'camera', 'enabled again');
+  await clickAndExpectTitle(page, /^Turn camera off$/i, /^Turn camera on$/i, 'camera', 'disabled again');
+
+  await waitForTitle(page, /^Share screen$/i, 'screen share initially disabled');
+  await clickAndExpectTitle(page, /^Share screen$/i, /^Stop sharing screen$/i, 'screen share', 'enabled');
+  await clickAndExpectTitle(page, /^Stop sharing screen$/i, /^Share screen$/i, 'screen share', 'disabled');
+}
 
 async function main() {
   // 1. Fetch story list from Storybook index
@@ -45,6 +93,42 @@ async function main() {
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
 
   const results = { passed: [], failed: [] };
+  const mediaToggleStoryId = findMediaToggleStory(stories);
+
+  if (!mediaToggleStoryId) {
+    results.failed.push({
+      storyId: 'media-toggle-regression',
+      reason: 'Could not find CustomControlBar host-connected story',
+    });
+  } else {
+    const page = await context.newPage();
+    try {
+      await page.goto(`${BASE_URL}/iframe.html?id=${mediaToggleStoryId}&viewMode=story`, {
+        waitUntil: 'networkidle',
+        timeout: 15000,
+      });
+      await runMediaToggleRegression(page);
+      await page.screenshot({
+        path: path.join(SCREENSHOT_DIR, 'media-toggle-regression.png'),
+        fullPage: true,
+      });
+      results.passed.push('media-toggle-regression');
+      console.log(`  PASS  media-toggle-regression (${mediaToggleStoryId})`);
+    } catch (err) {
+      results.failed.push({
+        storyId: 'media-toggle-regression',
+        reason: err.message,
+      });
+      await page.screenshot({
+        path: path.join(SCREENSHOT_DIR, 'media-toggle-regression-failure.png'),
+        fullPage: true,
+      }).catch(() => {});
+      console.log('  FAIL  media-toggle-regression');
+      console.log(`        ${err.message.slice(0, 200)}`);
+    } finally {
+      await page.close();
+    }
+  }
 
   for (const storyId of stories) {
     const page = await context.newPage();
@@ -120,7 +204,8 @@ async function main() {
 
   // 4. Summary
   console.log(`\n${'='.repeat(60)}`);
-  console.log(`Results: ${results.passed.length} passed, ${results.failed.length} failed out of ${stories.length}`);
+  const totalChecks = stories.length + 1;
+  console.log(`Results: ${results.passed.length} passed, ${results.failed.length} failed out of ${totalChecks}`);
   console.log(`Screenshots: ${SCREENSHOT_DIR}/`);
 
   if (results.failed.length > 0) {

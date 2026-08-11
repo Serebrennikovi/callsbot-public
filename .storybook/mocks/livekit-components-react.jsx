@@ -10,6 +10,12 @@ const defaultTrackState = {
   [Track.Source.ScreenShare]: false,
 };
 
+const defaultPendingState = {
+  [Track.Source.Microphone]: false,
+  [Track.Source.Camera]: false,
+  [Track.Source.ScreenShare]: false,
+};
+
 const defaultParticipants = () => [{ identity: 'host-user' }, { identity: 'guest-user' }];
 const defaultTracks = () => [
   { participant: { identity: 'host-user' }, source: Track.Source.Camera },
@@ -109,6 +115,7 @@ function createBaseState() {
     tracks: defaultTracks(),
     room: createRoomMock(),
     trackState: { ...defaultTrackState },
+    pendingState: { ...defaultPendingState },
     connectionState: ConnectionState.Connected,
     error: null,
     lastPublishedData: null,
@@ -155,6 +162,9 @@ function buildPatchFromState(nextState = {}) {
   }
   if (nextState.trackState && typeof nextState.trackState === 'object') {
     nextPartialState.trackState = { ...defaultTrackState, ...nextState.trackState };
+  }
+  if (nextState.pendingState && typeof nextState.pendingState === 'object') {
+    nextPartialState.pendingState = { ...defaultPendingState, ...nextState.pendingState };
   }
   if (typeof nextState.connectionState === 'string') {
     nextPartialState.connectionState = nextState.connectionState;
@@ -289,25 +299,78 @@ export function useTracks(definitions = [], options = {}) {
   return tracksWithPlaceholders;
 }
 
-export function useTrackToggle({ source }) {
-  const { trackState } = useMockStoreState();
+export function useTrackToggle({ source, onChange, initialState, onDeviceError: _onDeviceError, ...rest }) {
+  const { trackState, pendingState } = useMockStoreState();
   const enabled = Boolean(trackState[source]);
-  const toggle = React.useCallback(() => {
+  const pending = Boolean(pendingState[source]);
+
+  React.useEffect(() => {
+    if (initialState === undefined) {
+      return;
+    }
+
     const currentState = getStoreState();
-    const nextEnabled = !Boolean(currentState.trackState[source]);
     updateStore({
       trackState: {
         ...currentState.trackState,
-        [source]: nextEnabled,
+        [source]: Boolean(initialState),
       },
     });
+  }, [source, initialState]);
+
+  React.useEffect(() => {
+    if (typeof onChange === 'function') {
+      onChange(enabled, false);
+    }
+  }, [enabled, onChange]);
+
+  const toggle = React.useCallback(async (forceState) => {
+    const currentState = getStoreState();
+    const nextEnabled = forceState === undefined
+      ? !Boolean(currentState.trackState[source])
+      : Boolean(forceState);
+
+    updateStore({
+      pendingState: {
+        ...currentState.pendingState,
+        [source]: true,
+      },
+    });
+
+    const pendingStoreState = getStoreState();
+    updateStore({
+      trackState: {
+        ...pendingStoreState.trackState,
+        [source]: nextEnabled,
+      },
+      pendingState: {
+        ...pendingStoreState.pendingState,
+        [source]: false,
+      },
+    });
+
+    return nextEnabled;
   }, [source]);
+  const buttonOnClick = React.useCallback((event) => {
+    void toggle();
+    if (typeof rest.onClick === 'function') {
+      rest.onClick(event);
+    }
+  }, [toggle, rest.onClick]);
 
   return {
     enabled,
-    pending: false,
+    pending,
     track: null,
     toggle,
+    buttonProps: {
+      ...rest,
+      'aria-pressed': enabled,
+      'data-lk-source': source,
+      'data-lk-enabled': enabled,
+      disabled: pending,
+      onClick: buttonOnClick,
+    },
   };
 }
 

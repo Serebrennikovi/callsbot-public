@@ -25,6 +25,20 @@ services:
       timeout: 3s
       retries: 5
 
+  livekit:
+    image: livekit/livekit-server:latest
+    command:
+      - --dev
+      - --bind
+      - 0.0.0.0
+      - --node-ip
+      - 127.0.0.1
+      - --rtc.force_tcp
+    ports:
+      - "7880:7880"
+      - "7881:7881"
+      - "7882:7882/udp"
+
   app:
     build:
       context: .
@@ -40,10 +54,16 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      livekit:
+        condition: service_started
     environment:
       DATABASE_URL: postgres://callsbot:callsbot@postgres:5432/callsbot_development
       REDIS_URL: redis://redis:6379/0
       RAILS_ENV: development
+      LIVEKIT_URL: http://livekit:7880
+      LIVEKIT_WS_URL: ws://localhost:7880
+      LIVEKIT_API_KEY: devkey
+      LIVEKIT_API_SECRET: secret
     env_file:
       - .env
     stdin_open: true
@@ -63,10 +83,16 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      livekit:
+        condition: service_started
     environment:
       DATABASE_URL: postgres://callsbot:callsbot@postgres:5432/callsbot_development
       REDIS_URL: redis://redis:6379/0
       RAILS_ENV: development
+      LIVEKIT_URL: http://livekit:7880
+      LIVEKIT_WS_URL: ws://localhost:7880
+      LIVEKIT_API_KEY: devkey
+      LIVEKIT_API_SECRET: secret
     env_file:
       - .env
 
