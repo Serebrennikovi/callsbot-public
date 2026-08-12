@@ -4,17 +4,19 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     environment:
-      POSTGRES_USER: callsbot
-      POSTGRES_PASSWORD: callsbot
-      POSTGRES_DB: callsbot_development
+      POSTGRES_USER: ${POSTGRES_USER:-callsbot}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-callsbot}
+      POSTGRES_DB: ${POSTGRES_DB:-callsbot_development}
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U callsbot"]
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 5s
       timeout: 3s
       retries: 5
 
   redis:
     image: redis:7-alpine
+    ports:
+      - "127.0.0.1:${REDIS_HOST_PORT:-6379}:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -32,8 +34,8 @@ services:
     environment:
       LIVEKIT_KEYS: "${LIVEKIT_API_KEY:?Set LIVEKIT_API_KEY in .env}: ${LIVEKIT_API_SECRET:?Set LIVEKIT_API_SECRET in .env}"
     ports:
-      - "127.0.0.1:7880:7880"
-      - "127.0.0.1:7881:7881"
+      - "127.0.0.1:${LIVEKIT_PORT:-7880}:7880"
+      - "127.0.0.1:${LIVEKIT_RTC_TCP_PORT:-7881}:7881"
 
   app:
     build:
@@ -44,7 +46,7 @@ services:
       - bundle_cache:/usr/local/bundle
       - node_modules:/rails/node_modules
     ports:
-      - "127.0.0.1:3000:3000"
+      - "127.0.0.1:${APP_HOST_PORT:-3000}:3000"
     depends_on:
       postgres:
         condition: service_healthy
@@ -52,16 +54,16 @@ services:
         condition: service_healthy
       livekit:
         condition: service_started
-    environment:
-      DATABASE_URL: postgres://callsbot:callsbot@postgres:5432/callsbot_development
-      REDIS_URL: redis://redis:6379/0
-      RAILS_ENV: development
-      LIVEKIT_URL: http://livekit:7880
-      LIVEKIT_WS_URL: ws://localhost:7880
-      LIVEKIT_API_KEY: "${LIVEKIT_API_KEY:?Set LIVEKIT_API_KEY in .env}"
-      LIVEKIT_API_SECRET: "${LIVEKIT_API_SECRET:?Set LIVEKIT_API_SECRET in .env}"
     env_file:
       - .env
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-callsbot}:${POSTGRES_PASSWORD:-callsbot}@postgres:5432/${POSTGRES_DB:-callsbot_development}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      RAILS_ENV: ${RAILS_ENV:-development}
+      LIVEKIT_URL: ${LIVEKIT_INTERNAL_URL:-http://livekit:7880}
+      LIVEKIT_WS_URL: ${LIVEKIT_WS_URL:-ws://localhost:7880}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:?Set LIVEKIT_API_KEY in .env}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?Set LIVEKIT_API_SECRET in .env}
     stdin_open: true
     tty: true
 
@@ -81,16 +83,16 @@ services:
         condition: service_healthy
       livekit:
         condition: service_started
-    environment:
-      DATABASE_URL: postgres://callsbot:callsbot@postgres:5432/callsbot_development
-      REDIS_URL: redis://redis:6379/0
-      RAILS_ENV: development
-      LIVEKIT_URL: http://livekit:7880
-      LIVEKIT_WS_URL: ws://localhost:7880
-      LIVEKIT_API_KEY: "${LIVEKIT_API_KEY:?Set LIVEKIT_API_KEY in .env}"
-      LIVEKIT_API_SECRET: "${LIVEKIT_API_SECRET:?Set LIVEKIT_API_SECRET in .env}"
     env_file:
       - .env
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-callsbot}:${POSTGRES_PASSWORD:-callsbot}@postgres:5432/${POSTGRES_DB:-callsbot_development}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      RAILS_ENV: ${RAILS_ENV:-development}
+      LIVEKIT_URL: ${LIVEKIT_INTERNAL_URL:-http://livekit:7880}
+      LIVEKIT_WS_URL: ${LIVEKIT_WS_URL:-ws://localhost:7880}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:?Set LIVEKIT_API_KEY in .env}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?Set LIVEKIT_API_SECRET in .env}
 
   storybook:
     build:
@@ -102,9 +104,9 @@ services:
       - bundle_cache:/usr/local/bundle
       - node_modules:/rails/node_modules
     ports:
-      - "127.0.0.1:6006:6006"
+      - "127.0.0.1:${STORYBOOK_HOST_PORT:-6006}:6006"
     environment:
-      RAILS_ENV: development
+      RAILS_ENV: ${RAILS_ENV:-development}
     stdin_open: true
     tty: true
 
