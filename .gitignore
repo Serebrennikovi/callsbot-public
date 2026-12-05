@@ -48,3 +48,13 @@ Thumbs.db
 
 agent/**/__pycache__/
 agent/**/*.pyc
+
+# Local secrets and private environment archives
+/config/master.key
+/config/credentials/*.key
+/env_sanitized.zip
+/.backups/
+.env*
+!.env.example
+!.env.sample
+!.env*.erb
